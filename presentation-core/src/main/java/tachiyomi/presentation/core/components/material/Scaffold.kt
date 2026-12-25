@@ -3,6 +3,7 @@ package tachiyomi.presentation.core.components.material
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults
@@ -42,6 +43,12 @@ fun Scaffold(
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val floatingNavClearance = LocalFloatingNavBarClearance.current
+    val effectiveWindowInsets = if (floatingNavClearance > 0.dp) {
+        contentWindowInsets.union(WindowInsets(bottom = floatingNavClearance))
+    } else {
+        contentWindowInsets
+    }
 
     androidx.compose.material3.Scaffold(
         modifier = modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
@@ -56,7 +63,7 @@ fun Scaffold(
         floatingActionButtonPosition = floatingActionButtonPosition,
         containerColor = containerColor,
         contentColor = contentColor,
-        contentWindowInsets = contentWindowInsets,
+        contentWindowInsets = effectiveWindowInsets,
     ) { contentPadding ->
         val paddingValues = remember(contentPadding) {
             FabAwarePaddingValues(contentPadding) {
