@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.widget
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -208,22 +209,28 @@ fun AppThemePreviewItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(percent = 50),
+                border = BorderStroke(
+                    width = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ),
             ) {
                 Row(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(22.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(17.dp)
+                            .size(12.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.primary,
                                 shape = CircleShape,
@@ -231,13 +238,13 @@ fun AppThemePreviewItem(
                     )
                     Box(
                         modifier = Modifier
-                            .padding(start = 8.dp)
+                            .padding(start = 6.dp)
                             .alpha(0.6f)
-                            .height(17.dp)
+                            .height(10.dp)
                             .weight(1f)
                             .background(
                                 color = MaterialTheme.colorScheme.onSurface,
-                                shape = MaterialTheme.shapes.small,
+                                shape = RoundedCornerShape(percent = 50),
                             ),
                     )
                 }

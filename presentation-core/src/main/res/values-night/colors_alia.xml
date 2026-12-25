@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alia_primary">#FFFFFF</color>
+    <color name="alia_onPrimary">#000000</color>
+    <color name="alia_primaryContainer">#2C2C2E</color>
+    <color name="alia_onPrimaryContainer">#FFFFFF</color>
+    <color name="alia_inversePrimary">#000000</color>
+    <color name="alia_secondary">#FFFFFF</color>
+    <color name="alia_onSecondary">#000000</color>
+    <color name="alia_secondaryContainer">#2C2C2E</color>
+    <color name="alia_onSecondaryContainer">#FFFFFF</color>
+    <color name="alia_tertiary">#30D158</color>
+    <color name="alia_onTertiary">#00210B</color>
+    <color name="alia_tertiaryContainer">#0F3D1E</color>
+    <color name="alia_onTertiaryContainer">#A7F3C0</color>
+    <color name="alia_background">#000000</color>
+    <color name="alia_onBackground">#FFFFFF</color>
+    <color name="alia_surface">#0D0D0F</color>
+    <color name="alia_onSurface">#FFFFFF</color>
+    <color name="alia_surfaceVariant">#1C1C1E</color>
+    <color name="alia_onSurfaceVariant">#98989D</color>
+    <color name="alia_inverseSurface">#F2F2F7</color>
+    <color name="alia_inverseOnSurface">#0D0D0F</color>
+    <color name="alia_error">#FA2D48</color>
+    <color name="alia_onError">#000000</color>
+    <color name="alia_errorContainer">#5C0B17</color>
+    <color name="alia_onErrorContainer">#FFD9DE</color>
+    <color name="alia_outline">#2C2C2E</color>
+    <color name="alia_outlineVariant">#1F1F22</color>
+    <color name="alia_surfaceDim">#000000</color>
+    <color name="alia_surfaceBright">#2C2C2E</color>
+    <color name="alia_surfaceContainerLowest">#000000</color>
+    <color name="alia_surfaceContainerLow">#0D0D0F</color>
+    <color name="alia_surfaceContainer">#141416</color>
+    <color name="alia_surfaceContainerHigh">#1C1C1E</color>
+    <color name="alia_surfaceContainerHighest">#2C2C2E</color>
+</resources>

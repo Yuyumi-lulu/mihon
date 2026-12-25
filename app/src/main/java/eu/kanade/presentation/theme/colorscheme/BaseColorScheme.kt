@@ -10,9 +10,12 @@ internal abstract class BaseColorScheme {
 
     // Cannot be pure black as there's content scrolling behind it
     // https://m3.material.io/components/navigation-bar/guidelines#90615a71-607e-485e-9e09-778bfc080563
-    private val surfaceContainer = Color(0xFF0C0C0C)
-    private val surfaceContainerHigh = Color(0xFF131313)
-    private val surfaceContainerHighest = Color(0xFF1B1B1B)
+    private val surfaceContainerLowest = Color(0xFF000000)
+    private val surfaceContainerLow = Color(0xFF0A0A0C)
+    private val surfaceContainer = Color(0xFF121214)
+    private val surfaceContainerHigh = Color(0xFF1C1C1E)
+    private val surfaceContainerHighest = Color(0xFF262629)
+    private val outlineVariant = Color(0xFF1C1C1E)
 
     fun getColorScheme(
         isDark: Boolean,
@@ -34,11 +37,12 @@ internal abstract class BaseColorScheme {
 
         return amoledScheme.copy(
             surfaceVariant = surfaceContainer, // Navigation bar background (ThemePrefWidget)
-            surfaceContainerLowest = surfaceContainer,
-            surfaceContainerLow = surfaceContainer,
+            surfaceContainerLowest = surfaceContainerLowest,
+            surfaceContainerLow = surfaceContainerLow,
             surfaceContainer = surfaceContainer, // Navigation bar background
             surfaceContainerHigh = surfaceContainerHigh,
             surfaceContainerHighest = surfaceContainerHighest,
+            outlineVariant = outlineVariant,
         )
     }
 }

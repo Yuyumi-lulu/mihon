@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -14,6 +15,7 @@ import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZone
@@ -59,6 +61,11 @@ data object SettingsAppearanceScreen : SearchableSettings {
         val amoledPref = uiPreferences.themeDarkAmoled
         val amoled by amoledPref.collectAsState()
 
+        val glassBlurPref = uiPreferences.floatingNavGlassEffect
+        val glassBlur by glassBlurPref.collectAsState()
+
+        val isGlassSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
             preferenceItems = listOf(
@@ -82,6 +89,28 @@ data object SettingsAppearanceScreen : SearchableSettings {
                     preference = amoledPref,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
                     visible = themeMode != ThemeMode.LIGHT,
+                ),
+                Preference.PreferenceItem.CustomPreference(
+                    title = stringResource(MR.strings.pref_floating_nav_glass),
+                ) {
+                    SwitchPreferenceWidget(
+                        title = stringResource(MR.strings.pref_floating_nav_glass),
+                        subtitle = stringResource(
+                            if (isGlassSupported) {
+                                MR.strings.pref_floating_nav_glass_summary
+                            } else {
+                                MR.strings.pref_floating_nav_glass_unsupported
+                            },
+                        ),
+                        checked = isGlassSupported && glassBlur,
+                        enabled = isGlassSupported,
+                        onCheckedChanged = { glassBlurPref.set(it) },
+                    )
+                },
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.floatingNavReduceMotion,
+                    title = stringResource(MR.strings.pref_floating_nav_reduce_motion),
+                    subtitle = stringResource(MR.strings.pref_floating_nav_reduce_motion_summary),
                 ),
             ),
         )

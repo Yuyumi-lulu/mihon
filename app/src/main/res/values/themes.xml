@@ -559,6 +559,45 @@
         <item name="colorSurfaceContainerHighest">@color/monochrome_surfaceContainerHighest</item>
     </style>
 
+    <!--== Alia Theme ==-->
+    <style name="Theme.Tachiyomi.Alia">
+        <!-- Theme Colors -->
+        <item name="colorPrimary">@color/alia_primary</item>
+        <item name="colorOnPrimary">@color/alia_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/alia_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/alia_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/alia_secondary</item>
+        <item name="colorOnSecondary">@color/alia_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/alia_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/alia_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/alia_tertiary</item>
+        <item name="colorOnTertiary">@color/alia_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/alia_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/alia_onTertiaryContainer</item>
+        <item name="colorError">@color/alia_error</item>
+        <item name="colorOnError">@color/alia_onError</item>
+        <item name="colorErrorContainer">@color/alia_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/alia_onErrorContainer</item>
+        <item name="android:colorBackground">@color/alia_background</item>
+        <item name="colorOnBackground">@color/alia_onBackground</item>
+        <item name="colorSurface">@color/alia_surface</item>
+        <item name="colorOnSurface">@color/alia_onSurface</item>
+        <item name="colorSurfaceVariant">@color/alia_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/alia_onSurfaceVariant</item>
+        <item name="colorOutline">@color/alia_outline</item>
+        <item name="colorOutlineVariant">@color/alia_outlineVariant</item>
+        <item name="colorSurfaceInverse">@color/alia_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/alia_inverseOnSurface</item>
+        <item name="colorPrimaryInverse">@color/alia_inversePrimary</item>
+        <item name="colorSurfaceDim">@color/alia_surfaceDim</item>
+        <item name="colorSurfaceBright">@color/alia_surfaceBright</item>
+        <item name="colorSurfaceContainerLowest">@color/alia_surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/alia_surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/alia_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/alia_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/alia_surfaceContainerHighest</item>
+    </style>
+
     <!--== AMOLED Mode Overlay ==-->
     <style name="ThemeOverlay.Tachiyomi.Amoled" parent="" />
 

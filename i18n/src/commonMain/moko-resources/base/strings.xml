@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Mihon</string>
+    <string name="app_name" translatable="false">Alia</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>
@@ -227,6 +227,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_alia">Alia</string>
     <string name="theme_monet">Dynamic</string>
     <string name="theme_catppuccin">Catppuccin</string>
     <string name="theme_tokyonight">Tokyo Night</string>
@@ -242,6 +243,11 @@
     <string name="theme_yotsuba">Yotsuba</string>
     <string name="theme_tidalwave">Tidal Wave</string>
     <string name="pref_dark_theme_pure_black">Pure black dark mode</string>
+    <string name="pref_floating_nav_glass">Glass blur navigation dock</string>
+    <string name="pref_floating_nav_glass_summary">Frosted backdrop blur behind the floating dock</string>
+    <string name="pref_floating_nav_glass_unsupported">Requires Android 12 or newer</string>
+    <string name="pref_floating_nav_reduce_motion">Reduce dock animations</string>
+    <string name="pref_floating_nav_reduce_motion_summary">Use instant transitions for the floating navigation indicator</string>
     <string name="pref_relative_format">Relative timestamps</string>
     <!-- "Today" instead of "2023-12-31" -->
     <string name="pref_relative_format_summary">\"%1$s\" instead of \"%2$s\"</string>
