@@ -35,7 +35,7 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        applicationId = "com.alia.reader"
 
         versionCode = 39
         versionName = "0.21.3"
@@ -46,24 +46,51 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
+    val envStoreFilePath = System.getenv("RELEASE_KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?: if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
+            System.getenv("storeFile")?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    val envStoreFile = envStoreFilePath?.let(::file)?.takeIf { it.exists() }
+    val envStorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("storePassword")?.takeIf { it.isNotBlank() }
+    val envKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("keyAlias")?.takeIf { it.isNotBlank() }
+    val envKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("keyPassword")?.takeIf { it.isNotBlank() }
+
+    if (envStoreFile != null && envStorePassword != null && envKeyAlias != null && envKeyPassword != null) {
         signingConfigs {
-            named("debug") {
-                storeFile = file(System.getenv("storeFile"))
-                storePassword = System.getenv("storePassword")
-                keyAlias = System.getenv("keyAlias")
-                keyPassword = System.getenv("keyPassword")
+            create("release") {
+                storeFile = envStoreFile
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
             }
         }
     } else if (keystorePropertiesFile.exists()) {
         val keystoreProperties = FileInputStream(keystorePropertiesFile).use { Properties().apply { load(it) } }
+        val propStoreFile = keystoreProperties.getProperty("storeFile")
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::file)
+            ?.takeIf { it.exists() }
+        val propStorePassword = keystoreProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+        val propKeyAlias = keystoreProperties.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+        val propKeyPassword = keystoreProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
 
-        signingConfigs {
-            named("debug") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+        if (propStoreFile != null && propStorePassword != null && propKeyAlias != null && propKeyPassword != null) {
+            signingConfigs {
+                create("release") {
+                    storeFile = propStoreFile
+                    storePassword = propStorePassword
+                    keyAlias = propKeyAlias
+                    keyPassword = propKeyPassword
+                }
             }
         }
     }
@@ -77,7 +104,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
 
-            signingConfig = debug.signingConfig
+            signingConfig = signingConfigs.findByName("release") ?: debug.signingConfig
 
             isProfileable = true
 
