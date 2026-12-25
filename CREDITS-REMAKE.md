@@ -1,6 +1,6 @@
 # Credits & Remake Attribution
 
-Alia (`com.alia.reader`) is a standalone visual remake of Mihon with a pitch-black AMOLED aesthetic, a floating capsule navigation dock, and a reproducible GitHub Actions APK build workflow.
+Alia (`com.alia.reader`) is a standalone visual remake of Mihon with a pitch-black AMOLED aesthetic, Liquid Glass and progressive blur surfaces, a floating capsule navigation dock with a stacked Continue Reading mini-pill, user-selectable high refresh rate support, and a reproducible GitHub Actions APK build workflow.
 
 ## Upstream Base Application
 
@@ -13,8 +13,18 @@ Alia (`com.alia.reader`) is a standalone visual remake of Mihon with a pitch-bla
 
 - **BitChord-local / BitChord** (`https://github.com/Yuyumi-lulu/BitChord-local`, fork of `https://github.com/TeamBitChord/BitChord`)
   - License: GNU General Public License v3.0 (GPL-3.0)
-  - Scope: **visual and aesthetic inspiration only** — specifically the pitch-black AMOLED / light surface hierarchy, capsule floating bottom navigation dock proportions, subtle hairline rim styling, and reduced-resolution API-gated backdrop blur concept.
-  - Implementation: **clean-room Apache License 2.0**. No GPL-3.0 Kotlin source files, no audio playback services/decoders, no BitChord Gradle build scripts, and no proprietary Apple assets (`SF Pro Display` `.otf` fonts or `SF Symbols`) were copied into this repository.
+  - Scope: **visual and aesthetic inspiration only**:
+
+| Area | Aesthetic Concept | Alia Clean-Room Implementation |
+| --- | --- | --- |
+| Surface hierarchy | Pitch-black AMOLED / light surface contrast and hairline rims | `AliaColorScheme`, `BaseColorScheme`, `AliaGlassTokens` |
+| Liquid Glass & vibrancy | Downscaled blurred backdrop, saturation boost, directional top highlight | Zero-dependency Compose `GraphicsLayer` + API 31+ `RenderEffect` (`LiquidGlassBackdrop.kt`) |
+| Progressive edge blur | Soft vertical fade on scrolled headers and behind the floating dock | `BlendMode.DstIn` masked `liquidGlassBarSurface` & `ProgressiveEdgeBlurOverlay` |
+| Glass overlays | Frosted translucent HUD bars, bottom sheets, dialogs, and popup menus | `ReaderAppBars`, `ChapterNavigator`, `AdaptiveSheet`, `AlertDialog`, `DropdownMenu` with API 31+ cross-window blur where supported |
+| Floating dock & mini-pill | Capsule bottom navigation with a slim stacked mini-pill directly above it | `FloatingBottomNavBar` + `ContinueReadingPill` backed by Mihon's `GetHistory` / `GetNextChapters` interactors |
+| High refresh rate | User-selectable panel refresh rate option | `DisplayRefreshRate` + resolution-safe `WindowManager.LayoutParams.preferredDisplayModeId` controller |
+
+  - Implementation: **clean-room Apache License 2.0**. No GPL-3.0 Kotlin source files, no third-party blur AARs (`haze` / `backdrop`), no audio playback services/decoders, no BitChord Gradle build scripts, and no proprietary Apple assets (`SF Pro Display` `.otf` fonts or `SF Symbols`) were copied into this repository.
 
 ## Assets & Typography
 

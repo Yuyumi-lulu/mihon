@@ -5,6 +5,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
@@ -26,6 +28,8 @@ import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 import mihon.app.di.appGraph
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
+import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun TachiyomiTheme(
@@ -35,9 +39,11 @@ fun TachiyomiTheme(
 ) {
     val context = LocalContext.current
     val uiPreferences = remember { context.appGraph.uiPreferences }
+    val liquidGlassEnabled by uiPreferences.floatingNavGlassEffect.collectAsState()
     BaseTachiyomiTheme(
         appTheme = appTheme ?: uiPreferences.appTheme.get(),
         isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+        liquidGlassEnabled = liquidGlassEnabled,
         content = content,
     )
 }
@@ -46,13 +52,15 @@ fun TachiyomiTheme(
 fun TachiyomiPreviewTheme(
     appTheme: AppTheme = AppTheme.ALIA,
     isAmoled: Boolean = true,
+    liquidGlassEnabled: Boolean = true,
     content: @Composable () -> Unit,
-) = BaseTachiyomiTheme(appTheme, isAmoled, content)
+) = BaseTachiyomiTheme(appTheme, isAmoled, liquidGlassEnabled, content)
 
 @Composable
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
+    liquidGlassEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -67,8 +75,11 @@ private fun BaseTachiyomiTheme(
             )
         },
         typography = AliaTypography,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalLiquidGlassEnabled provides liquidGlassEnabled) {
+            content()
+        }
+    }
 }
 
 private fun getThemeColorScheme(
