@@ -40,6 +40,9 @@ class UiPreferences(
     val floatingNavReduceMotion: Preference<Boolean> =
         preferenceStore.getBoolean("pref_floating_nav_reduce_motion", false)
 
+    val dismissedContinueReadingKey: Preference<String> =
+        preferenceStore.getString("pref_dismissed_continue_reading_key", "")
+
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")

@@ -248,6 +248,9 @@
     <string name="pref_floating_nav_glass_unsupported">Uses translucent surfaces on Android 11 and older (full blur requires Android 12+)</string>
     <string name="pref_floating_nav_reduce_motion">Reduce dock animations</string>
     <string name="pref_floating_nav_reduce_motion_summary">Use instant transitions for the floating navigation indicator</string>
+    <string name="continue_reading_label">Continue reading</string>
+    <string name="continue_reading_chapter">Chapter %1$s</string>
+    <string name="action_dismiss_continue_reading">Dismiss continue reading</string>
     <string name="pref_relative_format">Relative timestamps</string>
     <!-- "Today" instead of "2023-12-31" -->
     <string name="pref_relative_format_summary">\"%1$s\" instead of \"%2$s\"</string>

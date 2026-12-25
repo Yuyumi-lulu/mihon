@@ -1,19 +1,23 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,11 +50,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.components.ContinueReadingPill
 import eu.kanade.presentation.components.FloatingBottomNavBar
 import eu.kanade.presentation.components.FloatingNavTab
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
@@ -61,6 +68,7 @@ import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -195,10 +203,28 @@ fun HomeScreen() {
         }
     } else {
         val density = LocalDensity.current
+        val homeViewModel = metroViewModel<HomeViewModel>()
+        val continueReading by homeViewModel.continueReading.collectAsStateWithLifecycle()
         val glassBlurEnabled by uiPreferences.floatingNavGlassEffect.collectAsState()
         val reduceMotion by uiPreferences.floatingNavReduceMotion.collectAsState()
         var bottomNavVisible by remember { mutableStateOf(true) }
         var dockHeightPx by remember { mutableIntStateOf(0) }
+        var lastContinueReadingItem by remember { mutableStateOf(continueReading) }
+        if (continueReading != null) {
+            lastContinueReadingItem = continueReading
+        }
+
+        LaunchedEffect(homeViewModel) {
+            homeViewModel.events.collectLatest { event ->
+                when (event) {
+                    is HomeViewModel.Event.OpenReader -> {
+                        context.startActivity(
+                            ReaderActivity.newIntent(context, event.mangaId, event.chapterId),
+                        )
+                    }
+                }
+            }
+        }
 
         ResultEffect<ShowBottomNavEvent> {
             bottomNavVisible = it.visible
@@ -260,21 +286,44 @@ fun HomeScreen() {
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                FloatingBottomNavBar(
-                    tabs = navTabs,
-                    selectedIndex = selectedIndex,
-                    onTabSelected = { index -> tabNavigator.replaceAll(TABS[index]) },
-                    onTabReselected = { index ->
-                        resultEventBus.sendResult(
-                            resultKey = TABS[index].reselectEventKey,
-                            result = Unit,
-                        )
-                    },
-                    glassBlurEnabled = glassBlurEnabled,
-                    reduceMotion = reduceMotion,
-                    backdropState = backdropState,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.onSizeChanged { dockHeightPx = it.height },
-                )
+                ) {
+                    AnimatedVisibility(
+                        visible = continueReading != null,
+                        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                    ) {
+                        val displayItem = lastContinueReadingItem
+                        if (displayItem != null) {
+                            ContinueReadingPill(
+                                item = displayItem,
+                                onClick = { homeViewModel.openContinueReading(displayItem) },
+                                onDismiss = { homeViewModel.dismissContinueReading(displayItem.key) },
+                                glassBlurEnabled = glassBlurEnabled,
+                                reduceMotion = reduceMotion,
+                                backdropState = backdropState,
+                                modifier = Modifier.padding(bottom = DOCK_PILL_GAP),
+                            )
+                        }
+                    }
+
+                    FloatingBottomNavBar(
+                        tabs = navTabs,
+                        selectedIndex = selectedIndex,
+                        onTabSelected = { index -> tabNavigator.replaceAll(TABS[index]) },
+                        onTabReselected = { index ->
+                            resultEventBus.sendResult(
+                                resultKey = TABS[index].reselectEventKey,
+                                result = Unit,
+                            )
+                        },
+                        glassBlurEnabled = glassBlurEnabled,
+                        reduceMotion = reduceMotion,
+                        backdropState = backdropState,
+                    )
+                }
             }
         }
     }
@@ -450,6 +499,7 @@ private fun rememberTabBadgeInfo(tab: TopLevelRoute): TabBadgeInfo {
 }
 
 private val DOCK_CONTENT_SPACING = 8.dp
+private val DOCK_PILL_GAP = 8.dp
 
 sealed interface TabEvent {
     data class Library(val mangaIdToOpen: Long? = null, val query: String? = null) : TabEvent
