@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegateImpl
 import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegate
 import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegateImpl
+import eu.kanade.tachiyomi.util.system.applyDisplayRefreshRate
 import eu.kanade.tachiyomi.util.system.prepareTabletUiContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -41,5 +42,19 @@ open class BaseActivity :
             .drop(1)
             .onEach { ActivityCompat.recreate(this) }
             .launchIn(lifecycleScope)
+        uiPreferences.displayRefreshRate.changes()
+            .distinctUntilChanged()
+            .onEach(::applyDisplayRefreshRate)
+            .launchIn(lifecycleScope)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyDisplayRefreshRate(appGraph.uiPreferences.displayRefreshRate.get())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyDisplayRefreshRate(appGraph.uiPreferences.displayRefreshRate.get())
     }
 }

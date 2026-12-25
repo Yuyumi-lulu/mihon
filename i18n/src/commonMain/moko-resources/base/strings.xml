@@ -251,6 +251,13 @@
     <string name="continue_reading_label">Continue reading</string>
     <string name="continue_reading_chapter">Chapter %1$s</string>
     <string name="action_dismiss_continue_reading">Dismiss continue reading</string>
+    <string name="pref_display_refresh_rate">Refresh rate</string>
+    <string name="pref_refresh_rate_system">System default</string>
+    <string name="pref_refresh_rate_60">60 Hz</string>
+    <string name="pref_refresh_rate_90">90 Hz</string>
+    <string name="pref_refresh_rate_120">120 Hz</string>
+    <string name="pref_refresh_rate_max">Max available</string>
+    <string name="pref_refresh_rate_max_detected">Max available (%1$d Hz)</string>
     <string name="pref_relative_format">Relative timestamps</string>
     <!-- "Today" instead of "2023-12-31" -->
     <string name="pref_relative_format_summary">\"%1$s\" instead of \"%2$s\"</string>
