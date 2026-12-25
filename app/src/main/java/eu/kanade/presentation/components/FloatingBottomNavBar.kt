@@ -60,6 +60,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
+import tachiyomi.presentation.core.components.material.liquidGlassSurface
+import tachiyomi.presentation.core.theme.AliaGlassTokens
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -106,7 +109,7 @@ fun FloatingBottomNavBar(
     onTabReselected: (Int) -> Unit,
     glassBlurEnabled: Boolean,
     reduceMotion: Boolean,
-    backdropState: FloatingBackdropState?,
+    backdropState: LiquidGlassBackdropState?,
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
@@ -116,11 +119,7 @@ fun FloatingBottomNavBar(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val fallbackColor = if (isLightSurface) {
-        Color(0xFFF7F7F9).copy(alpha = 0.94f)
-    } else {
-        Color(0xFF121214).copy(alpha = 0.94f)
-    }
+    val fallbackColor = AliaGlassTokens.fallbackSurfaceColor(isLightSurface)
     val indicatorColor = if (isLightSurface) {
         Color.Black.copy(alpha = 0.08f)
     } else {
@@ -179,7 +178,7 @@ fun FloatingBottomNavBar(
             modifier = Modifier
                 .widthIn(max = DOCK_MAX_WIDTH)
                 .fillMaxWidth()
-                .floatingGlassSurface(
+                .liquidGlassSurface(
                     shape = pillShape,
                     backdropState = backdropState,
                     glassEnabled = glassBlurEnabled,

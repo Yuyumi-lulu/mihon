@@ -243,9 +243,9 @@
     <string name="theme_yotsuba">Yotsuba</string>
     <string name="theme_tidalwave">Tidal Wave</string>
     <string name="pref_dark_theme_pure_black">Pure black dark mode</string>
-    <string name="pref_floating_nav_glass">Glass blur navigation dock</string>
-    <string name="pref_floating_nav_glass_summary">Frosted backdrop blur behind the floating dock</string>
-    <string name="pref_floating_nav_glass_unsupported">Requires Android 12 or newer</string>
+    <string name="pref_floating_nav_glass">Liquid Glass / Blur</string>
+    <string name="pref_floating_nav_glass_summary">Apply frosted glass and progressive blur to the dock, app bars, Reader HUD, sheets, and dialogs</string>
+    <string name="pref_floating_nav_glass_unsupported">Uses translucent surfaces on Android 11 and older (full blur requires Android 12+)</string>
     <string name="pref_floating_nav_reduce_motion">Reduce dock animations</string>
     <string name="pref_floating_nav_reduce_motion_summary">Use instant transitions for the floating navigation indicator</string>
     <string name="pref_relative_format">Relative timestamps</string>

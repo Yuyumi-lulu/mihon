@@ -102,8 +102,7 @@ data object SettingsAppearanceScreen : SearchableSettings {
                                 MR.strings.pref_floating_nav_glass_unsupported
                             },
                         ),
-                        checked = isGlassSupported && glassBlur,
-                        enabled = isGlassSupported,
+                        checked = glassBlur,
                         onCheckedChanged = { glassBlurPref.set(it) },
                     )
                 },

@@ -3,6 +3,7 @@ package tachiyomi.presentation.core.components.material
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
@@ -12,6 +13,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 @Composable
 fun Scaffold(
@@ -43,6 +46,12 @@ fun Scaffold(
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val topBarBackdrop = rememberLiquidGlassBackdropState()
+    val recordTopBackdrop =
+        glassEnabled &&
+            isLiquidGlassBlurSupported() &&
+            topBarScrollBehavior.state.overlappedFraction > 0.01f
     val floatingNavClearance = LocalFloatingNavBarClearance.current
     val effectiveWindowInsets = if (floatingNavClearance > 0.dp) {
         contentWindowInsets.union(WindowInsets(bottom = floatingNavClearance))
@@ -52,7 +61,11 @@ fun Scaffold(
 
     androidx.compose.material3.Scaffold(
         modifier = modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-        topBar = { topBar(topBarScrollBehavior) },
+        topBar = {
+            CompositionLocalProvider(LocalTopBarBackdrop provides topBarBackdrop) {
+                topBar(topBarScrollBehavior)
+            }
+        },
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         floatingActionButton = {
@@ -70,7 +83,17 @@ fun Scaffold(
                 if (fabHeight == 0) 0.dp else with(density) { fabHeight.toDp() } + FabSpacing
             }
         }
-        content(paddingValues)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquidGlassSource(
+                    state = topBarBackdrop,
+                    enabled = recordTopBackdrop,
+                    backgroundColor = containerColor,
+                ),
+        ) {
+            content(paddingValues)
+        }
     }
 }
 

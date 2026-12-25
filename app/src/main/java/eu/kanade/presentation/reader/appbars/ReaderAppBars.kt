@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -44,7 +45,12 @@ import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.presentation.core.util.isTabletUi
+import tachiyomi.presentation.core.components.material.GlassEdge
+import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
+import tachiyomi.presentation.core.components.material.ProgressiveBlurDirection
+import tachiyomi.presentation.core.components.material.liquidGlassBarSurface
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
 private val readerBarsFadeAnimationSpec = tween<Float>(150)
@@ -86,7 +92,10 @@ fun ReaderAppBars(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
+    backdropState: LiquidGlassBackdropState? = null,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
@@ -100,7 +109,14 @@ fun ReaderAppBars(
         ) {
             ReaderTopBar(
                 modifier = Modifier
-                    .background(backgroundColor)
+                    .liquidGlassBarSurface(
+                        backdropState = backdropState,
+                        glassEnabled = glassEnabled,
+                        isLightSurface = isLightSurface,
+                        fallbackColor = backgroundColor,
+                        edge = GlassEdge.Bottom,
+                        progressiveDirection = ProgressiveBlurDirection.TopToBottom,
+                    )
                     .clickable(onClick = onClickTopAppBar),
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
@@ -148,6 +164,7 @@ fun ReaderAppBars(
                                     totalPages = totalPages,
                                     onPageIndexChange = onPageIndexChange,
                                     onPageIndexChangeFinished = onPageIndexChangeFinished,
+                                    backdropState = backdropState,
                                 )
                             }
                         }
@@ -206,12 +223,20 @@ fun ReaderAppBars(
                         totalPages = totalPages,
                         onPageIndexChange = onPageIndexChange,
                         onPageIndexChangeFinished = onPageIndexChangeFinished,
+                        backdropState = backdropState,
                     )
                 }
                 ReaderBottomBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(backgroundColor)
+                        .liquidGlassBarSurface(
+                            backdropState = backdropState,
+                            glassEnabled = glassEnabled,
+                            isLightSurface = isLightSurface,
+                            fallbackColor = backgroundColor,
+                            edge = GlassEdge.Top,
+                            progressiveDirection = ProgressiveBlurDirection.BottomToTop,
+                        )
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
                     readingMode = readingMode,

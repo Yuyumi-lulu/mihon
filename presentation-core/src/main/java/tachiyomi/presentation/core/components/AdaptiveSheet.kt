@@ -26,10 +26,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
+import tachiyomi.presentation.core.components.material.ApplyWindowBlur
+import tachiyomi.presentation.core.theme.AliaGlassTokens
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 /**
  * Whether the [AdaptiveSheet] around the content has opened. Don't animate the content's size before that, as every
@@ -46,11 +52,25 @@ fun AdaptiveSheet(
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val containerColor = if (glassEnabled) {
+        AliaGlassTokens.overlaySurfaceColor(isLightSurface)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val rimColor = if (glassEnabled) {
+        AliaGlassTokens.rimBorderColor(isLightSurface)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
     if (isTabletUi) {
         Dialog(
             onDismissRequest = onDismissRequest,
             properties = dialogProperties,
         ) {
+            ApplyWindowBlur(enabled = glassEnabled)
             val alpha = remember { Animatable(0f) }
             val internalOnDismissRequest: () -> Unit = {
                 if (alpha.targetValue > 0f) {
@@ -84,8 +104,8 @@ fun AdaptiveSheet(
                         .padding(vertical = 16.dp)
                         .then(modifier),
                     shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = containerColor,
+                    border = BorderStroke(AliaGlassTokens.RimWidth, rimColor),
                     content = {
                         BackHandler(
                             enabled =
@@ -111,7 +131,7 @@ fun AdaptiveSheet(
             sheetState = sheetState,
             sheetMaxWidth = 460.dp,
             sheetGesturesEnabled = enableImplicitDismiss,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = containerColor,
             tonalElevation = 0.dp,
             dragHandle = null,
             properties = ModalBottomSheetProperties(
@@ -119,8 +139,26 @@ fun AdaptiveSheet(
                 shouldDismissOnClickOutside = enableImplicitDismiss,
             ),
         ) {
+            ApplyWindowBlur(enabled = glassEnabled)
             CompositionLocalProvider(LocalSheetOpened provides (sheetState.currentValue == SheetValue.Expanded)) {
-                Box(modifier = modifier) {
+                Box(
+                    modifier = modifier.then(
+                        if (glassEnabled) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val strokePx = AliaGlassTokens.RimWidth.toPx()
+                                drawLine(
+                                    color = rimColor,
+                                    start = Offset(0f, strokePx / 2f),
+                                    end = Offset(size.width, strokePx / 2f),
+                                    strokeWidth = strokePx,
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                ) {
                     content()
                 }
             }

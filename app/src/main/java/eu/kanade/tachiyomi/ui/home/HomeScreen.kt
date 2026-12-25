@@ -12,6 +12,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -50,9 +53,6 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.presentation.components.FloatingBottomNavBar
 import eu.kanade.presentation.components.FloatingNavTab
-import eu.kanade.presentation.components.floatingBackdropSource
-import eu.kanade.presentation.components.isFloatingGlassBlurSupported
-import eu.kanade.presentation.components.rememberFloatingBackdropState
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -79,6 +79,11 @@ import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.LocalFloatingNavBarClearance
+import tachiyomi.presentation.core.components.material.ProgressiveBlurDirection
+import tachiyomi.presentation.core.components.material.ProgressiveEdgeBlurOverlay
+import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
+import tachiyomi.presentation.core.components.material.liquidGlassSource
+import tachiyomi.presentation.core.components.material.rememberLiquidGlassBackdropState
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -204,8 +209,9 @@ fun HomeScreen() {
         } else {
             0.dp
         }
-        val backdropState = rememberFloatingBackdropState()
-        val effectiveGlass = glassBlurEnabled && isFloatingGlassBlurSupported() && bottomNavVisible
+        val backdropState = rememberLiquidGlassBackdropState()
+        val effectiveGlass = glassBlurEnabled && isLiquidGlassBlurSupported() && bottomNavVisible
+        val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         val selectedIndex = TABS.indexOf(tabNavigator.current).coerceAtLeast(0)
         val navTabs = TABS.map { tab ->
             val selected = tabNavigator.current == tab
@@ -224,7 +230,7 @@ fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .floatingBackdropSource(
+                    .liquidGlassSource(
                         state = backdropState,
                         enabled = effectiveGlass,
                         backgroundColor = MaterialTheme.colorScheme.background,
@@ -233,6 +239,19 @@ fun HomeScreen() {
                 CompositionLocalProvider(LocalFloatingNavBarClearance provides dockClearanceDp) {
                     HomeTabDisplay(tabNavigator = tabNavigator)
                 }
+            }
+
+            if (bottomNavVisible && glassBlurEnabled && dockHeightPx > 0) {
+                ProgressiveEdgeBlurOverlay(
+                    backdropState = backdropState,
+                    enabled = true,
+                    direction = ProgressiveBlurDirection.BottomToTop,
+                    isLightSurface = isLightSurface,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(with(density) { dockHeightPx.toDp() } + 24.dp),
+                )
             }
 
             AnimatedVisibility(

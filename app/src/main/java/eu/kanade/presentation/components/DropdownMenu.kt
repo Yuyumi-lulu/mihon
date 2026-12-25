@@ -1,19 +1,23 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
@@ -23,6 +27,8 @@ import mihon.icons.materialsymbols.rounded.RadioButtonChecked
 import mihon.icons.materialsymbols.rounded.RadioButtonUnchecked
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.AliaGlassTokens
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import androidx.compose.material3.DropdownMenu as ComposeDropdownMenu
 
 /**
@@ -39,6 +45,9 @@ fun DropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+
     ComposeDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -46,6 +55,18 @@ fun DropdownMenu(
         offset = offset,
         scrollState = scrollState,
         properties = properties,
+        shape = if (glassEnabled) RoundedCornerShape(AliaGlassTokens.MenuCornerRadius) else MenuDefaults.shape,
+        containerColor = if (glassEnabled) {
+            AliaGlassTokens.overlaySurfaceColor(isLightSurface)
+        } else {
+            MenuDefaults.containerColor
+        },
+        tonalElevation = 0.dp,
+        border = if (glassEnabled) {
+            BorderStroke(AliaGlassTokens.RimWidth, AliaGlassTokens.rimBorderColor(isLightSurface))
+        } else {
+            null
+        },
         content = content,
     )
 }

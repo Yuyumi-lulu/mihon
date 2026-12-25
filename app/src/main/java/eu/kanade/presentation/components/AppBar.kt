@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,7 +62,12 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.GlassEdge
+import tachiyomi.presentation.core.components.material.LocalTopBarBackdrop
+import tachiyomi.presentation.core.components.material.ProgressiveBlurDirection
+import tachiyomi.presentation.core.components.material.liquidGlassBarSurface
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -134,8 +140,27 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val topBarBackdrop = LocalTopBarBackdrop.current
+    val isScrolled = (scrollBehavior?.state?.overlappedFraction ?: 0f) > 0.01f
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val useGlassBar = backgroundColor == null && !isActionMode && glassEnabled && isScrolled
+
     Column(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (useGlassBar) {
+                Modifier.liquidGlassBarSurface(
+                    backdropState = topBarBackdrop,
+                    glassEnabled = true,
+                    isLightSurface = isLightSurface,
+                    fallbackColor = MaterialTheme.colorScheme.surface,
+                    edge = GlassEdge.Bottom,
+                    progressiveDirection = ProgressiveBlurDirection.TopToBottom,
+                )
+            } else {
+                Modifier
+            },
+        ),
     ) {
         TopAppBar(
             navigationIcon = {
@@ -157,13 +182,22 @@ fun AppBar(
             title = titleContent,
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    elevation = if (isActionMode) 3.dp else 0.dp,
-                ),
+                containerColor = when {
+                    useGlassBar -> Color.Transparent
+                    backgroundColor != null -> backgroundColor
+                    else -> MaterialTheme.colorScheme.surfaceColorAtElevation(
+                        elevation = if (isActionMode) 3.dp else 0.dp,
+                    )
+                },
+                scrolledContainerColor = if (useGlassBar) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                },
             ),
             scrollBehavior = scrollBehavior,
         )
-        if ((scrollBehavior?.state?.overlappedFraction ?: 0f) > 0.01f) {
+        if (isScrolled && !useGlassBar) {
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,

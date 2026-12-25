@@ -131,7 +131,12 @@ import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
+import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
+import tachiyomi.presentation.core.components.material.liquidGlassSource
+import tachiyomi.presentation.core.components.material.rememberLiquidGlassBackdropState
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Duration.Companion.seconds
 
@@ -251,6 +256,10 @@ class ReaderActivity : BaseActivity() {
             // Ends an ease in progress with its viewer, which is gone once replaced
             val keyScope = key(keyViewer) { rememberCoroutineScope() }
             val keyEasing = remember(keyViewer) { keyViewer?.let(::ViewerEasing) }
+            val glassEnabled = LocalLiquidGlassEnabled.current
+            val readerBackdrop = rememberLiquidGlassBackdropState()
+            val recordReaderBackdrop =
+                glassEnabled && isLiquidGlassBlurSupported() && state.menuVisible && !isLoadingViewer
 
             Box(
                 modifier = Modifier
@@ -275,7 +284,25 @@ class ReaderActivity : BaseActivity() {
                     }
                     .then(if (general.keepScreenOn || isAutoScrolling) Modifier.keepScreenOn() else Modifier),
             ) {
-                ReaderViewer()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .liquidGlassSource(
+                            state = readerBackdrop,
+                            enabled = recordReaderBackdrop,
+                            backgroundColor = backgroundColor,
+                        ),
+                ) {
+                    ReaderViewer()
+
+                    if (!isLoadingViewer) {
+                        ReaderContentOverlay(
+                            brightness = brightness,
+                            color = colorOverlay.takeIf { colorOverlayEnabled },
+                            colorBlendMode = colorOverlayBlendMode,
+                        )
+                    }
+                }
 
                 if (isAutoScrolling) {
                     AutoScroll()
@@ -285,12 +312,6 @@ class ReaderActivity : BaseActivity() {
                     LoadingScreen()
                     return@Box
                 }
-
-                ReaderContentOverlay(
-                    brightness = brightness,
-                    color = colorOverlay.takeIf { colorOverlayEnabled },
-                    colorBlendMode = colorOverlayBlendMode,
-                )
 
                 if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
@@ -308,7 +329,7 @@ class ReaderActivity : BaseActivity() {
 
                 ReaderNavigationOverlay(state = navigationOverlayState)
 
-                AppBars(state = state)
+                AppBars(state = state, backdropState = readerBackdrop)
             }
 
             if (state.isLoadingAdjacentChapter) {
@@ -674,7 +695,10 @@ class ReaderActivity : BaseActivity() {
     }
 
     @Composable
-    fun AppBars(state: ReaderViewModel.State) {
+    fun AppBars(
+        state: ReaderViewModel.State,
+        backdropState: LiquidGlassBackdropState?,
+    ) {
         val isHttpSource = state.source is HttpSource
         val readingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
 
@@ -691,6 +715,7 @@ class ReaderActivity : BaseActivity() {
 
         ReaderAppBars(
             visible = state.menuVisible,
+            backdropState = backdropState,
 
             mangaTitle = state.manga?.title,
             chapterTitle = state.currentChapter?.chapter?.name,

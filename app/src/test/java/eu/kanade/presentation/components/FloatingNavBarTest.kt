@@ -4,17 +4,18 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
 
 class FloatingNavBarTest {
 
     @Test
     fun glassBlurRequiresApi31OrNewer() {
-        assertFalse(isFloatingGlassBlurSupported(26))
-        assertFalse(isFloatingGlassBlurSupported(29))
-        assertFalse(isFloatingGlassBlurSupported(30))
-        assertTrue(isFloatingGlassBlurSupported(31))
-        assertTrue(isFloatingGlassBlurSupported(33))
-        assertTrue(isFloatingGlassBlurSupported(36))
+        assertFalse(isLiquidGlassBlurSupported(26))
+        assertFalse(isLiquidGlassBlurSupported(29))
+        assertFalse(isLiquidGlassBlurSupported(30))
+        assertTrue(isLiquidGlassBlurSupported(31))
+        assertTrue(isLiquidGlassBlurSupported(33))
+        assertTrue(isLiquidGlassBlurSupported(36))
     }
 
     @Test

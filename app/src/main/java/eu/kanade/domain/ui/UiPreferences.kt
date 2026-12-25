@@ -30,6 +30,10 @@ class UiPreferences(
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", true)
 
+    /**
+     * Master preference controlling Liquid Glass / Blur across the dock, app bars, Reader HUD, sheets, and dialogs.
+     * Storage key is kept as `pref_floating_nav_glass_effect` for compatibility with existing Alia installs.
+     */
     val floatingNavGlassEffect: Preference<Boolean> =
         preferenceStore.getBoolean("pref_floating_nav_glass_effect", true)
 

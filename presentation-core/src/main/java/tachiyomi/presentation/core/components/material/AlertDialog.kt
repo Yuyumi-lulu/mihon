@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 @Composable
 fun AlertDialogContent(
@@ -75,6 +76,7 @@ fun AlertDialogContent(
     title: (@Composable () -> Unit)? = null,
     content: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
+    ApplyWindowBlur(enabled = LocalLiquidGlassEnabled.current)
     Column(
         modifier = modifier
             .sizeIn(minWidth = MinWidth, maxWidth = MaxWidth),

@@ -3,6 +3,8 @@ package eu.kanade.presentation.more.settings.widget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,11 +14,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
+import tachiyomi.presentation.core.components.material.ApplyWindowBlur
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.AliaGlassTokens
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 @Composable
 fun <T> MultiSelectListPreferenceWidget(
@@ -61,10 +68,20 @@ fun <T> MultiSelectListPreferenceDialog(
             .filter { values.contains(it) }
             .toMutableStateList()
     }
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        containerColor = if (glassEnabled) {
+            AliaGlassTokens.overlaySurfaceColor(isLightSurface)
+        } else {
+            AlertDialogDefaults.containerColor
+        },
+        tonalElevation = 0.dp,
         title = title?.let { { Text(text = it) } },
         text = {
+            ApplyWindowBlur(enabled = glassEnabled)
             Column {
                 if (message != null) PreferenceDialogMessage(message)
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {

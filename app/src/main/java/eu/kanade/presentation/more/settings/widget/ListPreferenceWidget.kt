@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -22,11 +23,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.material.ApplyWindowBlur
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.AliaGlassTokens
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 @Composable
 fun <T> ListPreferenceWidget(
@@ -66,10 +71,20 @@ fun <T> ListPreferenceDialog(
     onDismissRequest: () -> Unit,
     message: String? = null,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        containerColor = if (glassEnabled) {
+            AliaGlassTokens.overlaySurfaceColor(isLightSurface)
+        } else {
+            AlertDialogDefaults.containerColor
+        },
+        tonalElevation = 0.dp,
         title = title?.let { { Text(text = it) } },
         text = {
+            ApplyWindowBlur(enabled = glassEnabled)
             Column {
                 if (message != null) PreferenceDialogMessage(message)
                 Box(modifier = Modifier.weight(1f, fill = false)) {
