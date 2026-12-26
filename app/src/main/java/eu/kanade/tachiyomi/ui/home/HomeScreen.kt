@@ -86,12 +86,12 @@ import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.backdrop.backdrops.layerBackdrop
+import tachiyomi.presentation.core.components.backdrop.backdrops.rememberLayerBackdrop
 import tachiyomi.presentation.core.components.material.LocalFloatingNavBarClearance
 import tachiyomi.presentation.core.components.material.ProgressiveBlurDirection
 import tachiyomi.presentation.core.components.material.ProgressiveEdgeBlurOverlay
 import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
-import tachiyomi.presentation.core.components.material.liquidGlassSource
-import tachiyomi.presentation.core.components.material.rememberLiquidGlassBackdropState
 import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -243,8 +243,12 @@ fun HomeScreen() {
             featherDp = DOCK_PILL_GAP,
         )
         val backgroundColor = MaterialTheme.colorScheme.background
-        val backdropState = rememberLiquidGlassBackdropState()
+        val appBackdrop = rememberLayerBackdrop {
+            drawRect(backgroundColor)
+            drawContent()
+        }
         val effectiveGlass = glassBlurEnabled && isLiquidGlassBlurSupported() && bottomNavVisible
+        val activeBackdrop = if (effectiveGlass) appBackdrop else null
         val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         val selectedIndex = TABS.indexOf(tabNavigator.current).coerceAtLeast(0)
         val navTabs = TABS.map { tab ->
@@ -264,11 +268,7 @@ fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .liquidGlassSource(
-                        state = backdropState,
-                        enabled = effectiveGlass,
-                        backgroundColor = backgroundColor,
-                    ),
+                    .then(if (effectiveGlass) Modifier.layerBackdrop(appBackdrop) else Modifier),
             ) {
                 CompositionLocalProvider(LocalFloatingNavBarClearance provides dockClearanceDp) {
                     HomeTabDisplay(tabNavigator = tabNavigator)
@@ -277,7 +277,7 @@ fun HomeScreen() {
 
             if (bottomNavVisible && glassBlurEnabled && bottomBlurHeightDp > 0.dp) {
                 ProgressiveEdgeBlurOverlay(
-                    backdropState = backdropState,
+                    backdrop = activeBackdrop,
                     enabled = true,
                     direction = ProgressiveBlurDirection.BottomToTop,
                     isLightSurface = isLightSurface,
@@ -312,7 +312,7 @@ fun HomeScreen() {
                                 onDismiss = { homeViewModel.dismissContinueReading(displayItem.key) },
                                 glassBlurEnabled = glassBlurEnabled,
                                 reduceMotion = reduceMotion,
-                                backdropState = backdropState,
+                                backdrop = activeBackdrop,
                                 modifier = Modifier.padding(bottom = DOCK_PILL_GAP),
                             )
                         }
@@ -330,7 +330,7 @@ fun HomeScreen() {
                         },
                         glassBlurEnabled = glassBlurEnabled,
                         reduceMotion = reduceMotion,
-                        backdropState = backdropState,
+                        backdrop = activeBackdrop,
                         modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
                     )
                 }

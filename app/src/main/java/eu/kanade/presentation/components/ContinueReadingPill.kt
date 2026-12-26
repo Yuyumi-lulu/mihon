@@ -45,8 +45,8 @@ import eu.kanade.tachiyomi.ui.home.ContinueReadingItem
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
-import tachiyomi.presentation.core.components.material.liquidGlassSurface
+import tachiyomi.presentation.core.components.backdrop.Backdrop
+import tachiyomi.presentation.core.components.material.aliaLiquidGlass
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.AliaGlassTokens
 
@@ -61,7 +61,7 @@ fun ContinueReadingPill(
     onDismiss: () -> Unit,
     glassBlurEnabled: Boolean,
     reduceMotion: Boolean,
-    backdropState: LiquidGlassBackdropState?,
+    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -107,9 +107,9 @@ fun ContinueReadingPill(
                     translationY = animatedOffsetY
                     alpha = dragAlpha
                 }
-                .liquidGlassSurface(
+                .aliaLiquidGlass(
+                    backdrop = backdrop,
                     shape = pillShape,
-                    backdropState = backdropState,
                     glassEnabled = glassBlurEnabled,
                     isLightSurface = isLightSurface,
                     fallbackColor = fallbackColor,

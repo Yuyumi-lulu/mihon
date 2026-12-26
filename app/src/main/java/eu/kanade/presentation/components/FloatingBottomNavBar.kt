@@ -56,12 +56,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
-import tachiyomi.presentation.core.components.material.liquidGlassSurface
+import androidx.compose.ui.util.lerp
+import tachiyomi.presentation.core.components.backdrop.Backdrop
+import tachiyomi.presentation.core.components.backdrop.backdrops.layerBackdrop
+import tachiyomi.presentation.core.components.backdrop.backdrops.rememberCombinedBackdrop
+import tachiyomi.presentation.core.components.backdrop.backdrops.rememberLayerBackdrop
+import tachiyomi.presentation.core.components.backdrop.drawBackdrop
+import tachiyomi.presentation.core.components.backdrop.effects.lens
+import tachiyomi.presentation.core.components.backdrop.highlight.Highlight
+import tachiyomi.presentation.core.components.backdrop.isRuntimeShaderSupported
+import tachiyomi.presentation.core.components.backdrop.shadow.InnerShadow
+import tachiyomi.presentation.core.components.backdrop.shadow.Shadow
+import tachiyomi.presentation.core.components.material.aliaLiquidGlass
 import tachiyomi.presentation.core.theme.AliaGlassTokens
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -97,9 +108,8 @@ internal fun resolveDraggedTabIndex(
 }
 
 /**
- * Clean-room floating capsule bottom navigation dock adapted for top-level destinations.
- * Keeps a 15dp floor above the bottom edge when gesture hints are hidden, clears taller
- * 3-button navigation bars, and supports optional API 31+ frosted backdrop blur and scrubbing.
+ * Floating capsule bottom navigation dock backed by real AGSL liquid glass refraction
+ * (API 33+), blur (API 31-32), and a lifted refractive selection pill during tab travel or scrubbing.
  */
 @Composable
 fun FloatingBottomNavBar(
@@ -109,7 +119,7 @@ fun FloatingBottomNavBar(
     onTabReselected: (Int) -> Unit,
     glassBlurEnabled: Boolean,
     reduceMotion: Boolean,
-    backdropState: LiquidGlassBackdropState?,
+    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
@@ -121,7 +131,7 @@ fun FloatingBottomNavBar(
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val fallbackColor = AliaGlassTokens.fallbackSurfaceColor(isLightSurface)
     val indicatorColor = if (isLightSurface) {
-        Color.Black.copy(alpha = 0.08f)
+        Color.White.copy(alpha = 0.50f)
     } else {
         Color.White.copy(alpha = 0.14f)
     }
@@ -133,6 +143,7 @@ fun FloatingBottomNavBar(
     val gapPx = with(density) { TAB_GAP.toPx() }
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
     var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
     var dragStartIndex by remember { mutableIntStateOf(selectedIndex) }
 
@@ -159,6 +170,16 @@ fun FloatingBottomNavBar(
     } else {
         0f
     }
+    val isInteracting = isDragging || (!reduceMotion && lag > 0.04f)
+    val liftProgress by animateFloatAsState(
+        targetValue = if (isInteracting && !reduceMotion) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else LiftSpring,
+        label = "floatingDockLiftProgress",
+    )
+
+    val barGlassBackdrop = rememberLayerBackdrop()
+    val tabsBackdrop = rememberLayerBackdrop()
+    val useRefractivePill = glassBlurEnabled && isRuntimeShaderSupported() && backdrop != null && !reduceMotion
 
     LaunchedEffect(selectedIndex) {
         dragOffsetPx = 0f
@@ -177,161 +198,223 @@ fun FloatingBottomNavBar(
         Box(
             modifier = Modifier
                 .widthIn(max = DOCK_MAX_WIDTH)
-                .fillMaxWidth()
-                .liquidGlassSurface(
-                    shape = pillShape,
-                    backdropState = backdropState,
-                    glassEnabled = glassBlurEnabled,
-                    isLightSurface = isLightSurface,
-                    fallbackColor = fallbackColor,
-                )
-                .padding(DOCK_INNER_PADDING)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            dragStartIndex = currentSelectedIndex
-                            dragOffsetPx = 0f
-                            lastHapticIndex = currentSelectedIndex
-                        },
-                        onDragCancel = {
-                            dragOffsetPx = 0f
-                            lastHapticIndex = currentSelectedIndex
-                        },
-                        onDragEnd = {
-                            val resolved = resolveDraggedTabIndex(
-                                startIndex = dragStartIndex,
-                                dragOffsetPx = dragOffsetPx,
-                                tabStepPx = currentTabStepPx,
-                                tabCount = currentTabCount,
-                            )
-                            dragOffsetPx = 0f
-                            if (resolved != currentSelectedIndex) {
-                                currentOnTabSelected(resolved)
-                            }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val logicalDelta = if (currentIsRtl) -dragAmount else dragAmount
-                            val clamped = (dragOffsetPx + logicalDelta).coerceIn(
-                                (0 - dragStartIndex) * currentTabStepPx,
-                                (currentTabCount - 1 - dragStartIndex) * currentTabStepPx,
-                            )
-                            dragOffsetPx = clamped
-                            val hovered = resolveDraggedTabIndex(
-                                startIndex = dragStartIndex,
-                                dragOffsetPx = clamped,
-                                tabStepPx = currentTabStepPx,
-                                tabCount = currentTabCount,
-                            )
-                            if (hovered != lastHapticIndex) {
-                                lastHapticIndex = hovered
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        },
-                    )
-                },
+                .fillMaxWidth(),
         ) {
-            if (tabWidthPx > 0f && rowSize.height > 0) {
-                Box(
-                    modifier = Modifier
-                        .width(with(density) { tabWidthPx.toDp() })
-                        .height(with(density) { rowSize.height.toDp() })
-                        .graphicsLayer {
-                            val direction = if (isRtl) -1f else 1f
-                            translationX = direction * animatedOffsetPx.coerceIn(
-                                0f,
-                                (tabs.lastIndex * tabStepPx).coerceAtLeast(0f),
-                            )
-                            // Retain a small stretch/squash tied to indicator travel lag unless reduced motion is set.
-                            scaleX = 1f + STRETCH_FACTOR * lag
-                            scaleY = 1f - STRETCH_FACTOR * SQUASH_RATIO * lag
-                        }
-                        .background(color = indicatorColor, shape = pillShape),
-                )
-            }
-
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { rowSize = it }
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    val selected = index == selectedIndex
-                    val tint = if (selected) activeContentColor else inactiveContentColor
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected && !reduceMotion) 1.06f else 1f,
-                        animationSpec = indicatorSpec,
-                        label = "floatingDockIconScale",
+                    .aliaLiquidGlass(
+                        backdrop = backdrop,
+                        shape = pillShape,
+                        glassEnabled = glassBlurEnabled,
+                        isLightSurface = isLightSurface,
+                        fallbackColor = fallbackColor,
+                        exportedBackdrop = if (useRefractivePill) barGlassBackdrop else null,
                     )
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(pillShape)
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = {
-                                    if (selected) {
-                                        onTabReselected(index)
-                                    } else {
-                                        onTabSelected(index)
-                                    }
-                                },
-                            )
-                            .padding(vertical = TAB_VERTICAL_PADDING, horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (tab.badgeCount > 0) {
-                                    Badge {
-                                        Text(
-                                            text = tab.badgeCount.toString(),
-                                            modifier = Modifier.semantics {
-                                                tab.badgeContentDescription?.let { contentDescription = it }
-                                            },
-                                        )
-                                    }
+                    .padding(DOCK_INNER_PADDING)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                dragStartIndex = currentSelectedIndex
+                                dragOffsetPx = 0f
+                                lastHapticIndex = currentSelectedIndex
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                dragOffsetPx = 0f
+                                lastHapticIndex = currentSelectedIndex
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                val resolved = resolveDraggedTabIndex(
+                                    startIndex = dragStartIndex,
+                                    dragOffsetPx = dragOffsetPx,
+                                    tabStepPx = currentTabStepPx,
+                                    tabCount = currentTabCount,
+                                )
+                                dragOffsetPx = 0f
+                                if (resolved != currentSelectedIndex) {
+                                    currentOnTabSelected(resolved)
                                 }
                             },
-                        ) {
-                            Icon(
-                                painter = tab.icon,
-                                contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(TAB_ICON_SIZE)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val logicalDelta = if (currentIsRtl) -dragAmount else dragAmount
+                                val clamped = (dragOffsetPx + logicalDelta).coerceIn(
+                                    (0 - dragStartIndex) * currentTabStepPx,
+                                    (currentTabCount - 1 - dragStartIndex) * currentTabStepPx,
+                                )
+                                dragOffsetPx = clamped
+                                val hovered = resolveDraggedTabIndex(
+                                    startIndex = dragStartIndex,
+                                    dragOffsetPx = clamped,
+                                    tabStepPx = currentTabStepPx,
+                                    tabCount = currentTabCount,
+                                )
+                                if (hovered != lastHapticIndex) {
+                                    lastHapticIndex = hovered
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                        )
+                    },
+            ) {
+                if (tabWidthPx > 0f && rowSize.height > 0) {
+                    Box(
+                        modifier = Modifier
+                            .width(with(density) { tabWidthPx.toDp() })
+                            .height(with(density) { rowSize.height.toDp() })
+                            .graphicsLayer {
+                                val direction = if (isRtl) -1f else 1f
+                                translationX = direction * animatedOffsetPx.coerceIn(
+                                    0f,
+                                    (tabs.lastIndex * tabStepPx).coerceAtLeast(0f),
+                                )
+                                scaleX = 1f + STRETCH_FACTOR * lag
+                                scaleY = 1f - STRETCH_FACTOR * SQUASH_RATIO * lag
+                                alpha = if (useRefractivePill) (1f - liftProgress).coerceIn(0f, 1f) else 1f
+                            }
+                            .background(color = indicatorColor, shape = pillShape),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { rowSize = it }
+                        .then(if (useRefractivePill) Modifier.layerBackdrop(tabsBackdrop) else Modifier)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = index == selectedIndex
+                        val tint = if (selected) activeContentColor else inactiveContentColor
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected && !reduceMotion) 1.06f else 1f,
+                            animationSpec = indicatorSpec,
+                            label = "floatingDockIconScale",
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(pillShape)
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        if (selected) {
+                                            onTabReselected(index)
+                                        } else {
+                                            onTabSelected(index)
+                                        }
                                     },
+                                )
+                                .padding(vertical = TAB_VERTICAL_PADDING, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (tab.badgeCount > 0) {
+                                        Badge {
+                                            Text(
+                                                text = tab.badgeCount.toString(),
+                                                modifier = Modifier.semantics {
+                                                    tab.badgeContentDescription?.let { contentDescription = it }
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    painter = tab.icon,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(TAB_ICON_SIZE)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(TAB_ICON_LABEL_GAP))
+                            Text(
+                                text = tab.label,
+                                color = tint,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    letterSpacing = 0.35.sp,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.height(TAB_ICON_LABEL_GAP))
-                        Text(
-                            text = tab.label,
-                            color = tint,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                letterSpacing = 0.35.sp,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
+            }
+
+            if (useRefractivePill && liftProgress > 0.01f && tabWidthPx > 0f && rowSize.height > 0) {
+                val pillBackdrop = rememberCombinedBackdrop(backdrop, barGlassBackdrop, tabsBackdrop)
+                Box(
+                    modifier = Modifier
+                        .padding(DOCK_INNER_PADDING)
+                        .width(with(density) { tabWidthPx.toDp() })
+                        .height(with(density) { rowSize.height.toDp() })
+                        .drawBackdrop(
+                            backdrop = pillBackdrop,
+                            shape = { pillShape },
+                            effects = {
+                                lens(
+                                    refractionHeight = LENS_HEIGHT.toPx() * liftProgress,
+                                    refractionAmount = LENS_AMOUNT.toPx() * liftProgress,
+                                    chromaticAberration = true,
+                                )
+                            },
+                            highlight = { Highlight.Default.copy(alpha = liftProgress) },
+                            shadow = {
+                                Shadow(
+                                    radius = 12.dp,
+                                    offset = DpOffset(0.dp, 2.dp),
+                                    color = Color.Black.copy(alpha = 0.30f * liftProgress),
+                                )
+                            },
+                            innerShadow = {
+                                InnerShadow(
+                                    radius = 8.dp * liftProgress,
+                                    alpha = liftProgress,
+                                )
+                            },
+                            layerBlock = {
+                                val direction = if (isRtl) -1f else 1f
+                                translationX = direction * animatedOffsetPx.coerceIn(
+                                    0f,
+                                    (tabs.lastIndex * tabStepPx).coerceAtLeast(0f),
+                                )
+                                val liftScale = lerp(1f, LIFT_INFLATION, liftProgress)
+                                scaleX = liftScale * (1f + STRETCH_FACTOR * lag)
+                                scaleY = liftScale * (1f - STRETCH_FACTOR * SQUASH_RATIO * lag)
+                            },
+                            onDrawSurface = {
+                                drawRect(color = Color.White.copy(alpha = 0.04f * liftProgress))
+                            },
+                        ),
+                )
             }
         }
     }
 }
 
 private val IndicatorSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+private val LiftSpring = spring<Float>(dampingRatio = 0.75f, stiffness = 360f)
+private val LENS_HEIGHT = 10.dp
+private val LENS_AMOUNT = 14.dp
+private const val LIFT_INFLATION = 1.12f
 private val GESTURE_BAR_FLOOR = 15.dp
 private val DOCK_HORIZONTAL_MARGIN = 16.dp
 private val DOCK_BOTTOM_LIFT = 6.dp
