@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -91,6 +92,7 @@ fun AppBar(
     onCancelActionMode: () -> Unit = {},
     actionModeActions: @Composable RowScope.() -> Unit = {},
 
+    prominentTitle: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val isActionMode by remember(actionModeCounter) {
@@ -104,7 +106,7 @@ fun AppBar(
             if (isActionMode) {
                 AppBarTitle(actionModeCounter.toString())
             } else {
-                AppBarTitle(title, subtitle = subtitle)
+                AppBarTitle(title, subtitle = subtitle, prominent = prominentTitle)
             }
         },
         navigateUp = navigateUp,
@@ -118,6 +120,7 @@ fun AppBar(
         },
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
+        prominentTitle = prominentTitle,
         scrollBehavior = scrollBehavior,
     )
 }
@@ -138,6 +141,7 @@ fun AppBar(
     isActionMode: Boolean = false,
     onCancelActionMode: () -> Unit = {},
 
+    prominentTitle: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val glassEnabled = LocalLiquidGlassEnabled.current
@@ -145,6 +149,7 @@ fun AppBar(
     val isScrolled = (scrollBehavior?.state?.overlappedFraction ?: 0f) > 0.01f
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val useGlassBar = backgroundColor == null && !isActionMode && glassEnabled && isScrolled
+    val useProminentHeader = prominentTitle && !isActionMode
 
     Column(
         modifier = modifier.then(
@@ -163,6 +168,7 @@ fun AppBar(
         ),
     ) {
         TopAppBar(
+            expandedHeight = if (useProminentHeader) 72.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
             navigationIcon = {
                 if (isActionMode) {
                     IconButton(onClick = onCancelActionMode) {
@@ -211,11 +217,22 @@ fun AppBarTitle(
     title: String?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    prominent: Boolean = false,
 ) {
-    Column(modifier = modifier) {
+    Column(
+        modifier = if (prominent) modifier.padding(start = 4.dp) else modifier,
+    ) {
         title?.let {
             Text(
                 text = it,
+                style = if (prominent) {
+                    MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
+                    )
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -320,6 +337,7 @@ fun SearchToolbar(
     onSearch: (String) -> Unit = {},
     onClickCloseSearch: () -> Unit = { onChangeSearchQuery(null) },
     actions: @Composable RowScope.() -> Unit = {},
+    prominentTitle: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
@@ -344,6 +362,7 @@ fun SearchToolbar(
 
     AppBar(
         modifier = modifier,
+        prominentTitle = prominentTitle && searchQuery == null,
         titleContent = {
             if (searchQuery == null) return@AppBar titleContent()
 

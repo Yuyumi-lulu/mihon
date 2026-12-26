@@ -169,6 +169,7 @@ private fun UpdatesAppBar(
     AppBar(
         modifier = modifier,
         title = stringResource(MR.strings.label_recent_updates),
+        prominentTitle = true,
         actions = {
             AppBarActions(
                 listOf(
