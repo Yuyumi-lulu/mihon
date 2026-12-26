@@ -37,7 +37,7 @@ import tachiyomi.presentation.core.components.BaseSliderItem
 import tachiyomi.presentation.core.util.collectAsState
 
 val LocalPreferenceHighlighted = compositionLocalOf(structuralEqualityPolicy()) { false }
-val LocalPreferenceMinHeight = compositionLocalOf(structuralEqualityPolicy()) { 56.dp }
+val LocalPreferenceMinHeight = compositionLocalOf(structuralEqualityPolicy()) { 52.dp }
 
 @Composable
 fun StatusWrapper(
@@ -160,6 +160,7 @@ internal fun PreferenceItem(
                     subtitle = item.subtitle,
                     icon = item.icon,
                     widget = item.widget,
+                    showChevron = item.onClick != null && item.widget == null,
                     onPreferenceClick = item.onClick,
                 )
             }

@@ -3,10 +3,11 @@ package eu.kanade.presentation.more.settings.widget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -22,13 +23,14 @@ fun SwitchPreferenceWidget(
     enabled: Boolean = true,
     onCheckedChanged: (Boolean) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     TextPreferenceWidget(
         modifier = modifier,
         title = title,
         subtitle = subtitle,
         icon = icon,
         widget = {
-            Switch(
+            AliaSwitch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
@@ -36,7 +38,10 @@ fun SwitchPreferenceWidget(
             )
         },
         enabled = enabled,
-        onPreferenceClick = { onCheckedChanged(!checked) },
+        onPreferenceClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onCheckedChanged(!checked)
+        },
     )
 }
 

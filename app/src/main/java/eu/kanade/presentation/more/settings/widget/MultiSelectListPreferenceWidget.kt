@@ -40,6 +40,7 @@ fun <T> MultiSelectListPreferenceWidget(
         title = title,
         subtitle = subtitle,
         icon = icon,
+        showChevron = true,
         onPreferenceClick = { isDialogShown = true },
     )
 

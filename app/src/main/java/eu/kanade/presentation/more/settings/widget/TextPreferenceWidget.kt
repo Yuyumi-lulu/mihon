@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -14,7 +15,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Preview
-import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
 fun TextPreferenceWidget(
@@ -25,8 +25,15 @@ fun TextPreferenceWidget(
     iconTint: Color = MaterialTheme.colorScheme.primary,
     widget: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
+    showChevron: Boolean = false,
     onPreferenceClick: (() -> Unit)? = null,
 ) {
+    val textStartPadding = if (icon != null) SettingsIconGap else PrefsHorizontalPadding
+    val effectiveWidget: (@Composable () -> Unit)? = widget ?: if (showChevron) {
+        { SettingsChevron() }
+    } else {
+        null
+    }
     BasePreferenceWidget(
         modifier = modifier,
         title = title,
@@ -34,10 +41,9 @@ fun TextPreferenceWidget(
             {
                 Text(
                     text = subtitle,
-                    modifier = Modifier
-                        .padding(horizontal = PrefsHorizontalPadding)
-                        .secondaryItemAlpha(),
+                    modifier = Modifier.padding(start = textStartPadding, end = PrefsHorizontalPadding),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 10,
                 )
             }
@@ -50,13 +56,14 @@ fun TextPreferenceWidget(
                     imageVector = icon,
                     tint = iconTint,
                     contentDescription = null,
+                    modifier = Modifier.size(SettingsIconSize),
                 )
             }
         } else {
             null
         },
         onClick = onPreferenceClick,
-        widget = widget,
+        widget = effectiveWidget,
         enabled = enabled,
     )
 }

@@ -40,6 +40,7 @@ fun EditTextPreferenceWidget(
         title = title,
         subtitle = subtitle?.format(value),
         icon = icon,
+        showChevron = true,
         onPreferenceClick = { isDialogShown = true },
     )
 
