@@ -1,6 +1,6 @@
 package eu.kanade.presentation.components
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -15,10 +15,15 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -27,6 +32,7 @@ import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 @Composable
 fun TabbedScreen(
@@ -39,8 +45,12 @@ fun TabbedScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    var tabsHeightPx by remember { mutableIntStateOf(0) }
 
     Scaffold(
+        topProgressiveBlurFeather = 0.dp,
         topBar = { scrollBehavior ->
             val tab = tabs[state.currentPage]
             val searchEnabled = tab.searchEnabled
@@ -57,19 +67,40 @@ fun TabbedScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    top = contentPadding.calculateTopPadding(),
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                ),
-        ) {
+        val topPadding = contentPadding.calculateTopPadding()
+        val startPadding = contentPadding.calculateStartPadding(layoutDirection)
+        val endPadding = contentPadding.calculateEndPadding(layoutDirection)
+        val tabsHeightDp = with(density) { tabsHeightPx.toDp() }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                modifier = Modifier.fillMaxSize(),
+                state = state,
+                verticalAlignment = Alignment.Top,
+            ) { page ->
+                tabs[page].content(
+                    PaddingValues(
+                        start = startPadding,
+                        top = topPadding + tabsHeightDp,
+                        end = endPadding,
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
+                    snackbarHostState,
+                )
+            }
+
             PrimaryTabRow(
                 selectedTabIndex = state.currentPage,
-                containerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.zIndex(1f),
+                containerColor = if (glassEnabled) {
+                    MaterialTheme.colorScheme.background.copy(alpha = 0.86f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding, start = startPadding, end = endPadding)
+                    .zIndex(1f)
+                    .onSizeChanged { tabsHeightPx = it.height },
             ) {
                 tabs.forEachIndexed { index, tab ->
                     Tab(
@@ -79,20 +110,6 @@ fun TabbedScreen(
                         unselectedContentColor = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-            }
-
-            HorizontalPager(
-                modifier = Modifier.fillMaxSize(),
-                state = state,
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                tabs[page].content(
-                    PaddingValues(
-                        top = 0.dp,
-                        bottom = contentPadding.calculateBottomPadding(),
-                    ),
-                    snackbarHostState,
-                )
             }
         }
     }

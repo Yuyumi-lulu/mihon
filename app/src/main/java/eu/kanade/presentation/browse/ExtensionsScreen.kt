@@ -100,6 +100,7 @@ fun ExtensionScreen(
         refreshing = state.isRefreshing,
         onRefresh = onRefresh,
         enabled = !state.isLoading,
+        indicatorPadding = PaddingValues(top = contentPadding.calculateTopPadding()),
     ) {
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))

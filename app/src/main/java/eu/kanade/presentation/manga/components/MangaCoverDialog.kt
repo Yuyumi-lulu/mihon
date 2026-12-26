@@ -92,6 +92,7 @@ fun MangaCoverDialog(
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             containerColor = Color.Transparent,
+            enableTopProgressiveBlur = false,
             bottomBar = {
                 Row(
                     modifier = Modifier

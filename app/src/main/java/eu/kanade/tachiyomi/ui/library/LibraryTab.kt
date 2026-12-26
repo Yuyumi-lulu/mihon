@@ -15,6 +15,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
@@ -80,7 +81,12 @@ fun LibraryTab() {
         started
     }
 
+    val showCategoryTabs = (state.showCategoryTabs || !state.searchQuery.isNullOrEmpty()) &&
+        state.displayedCategories.isNotEmpty() &&
+        (state.displayedCategories.size > 1 || !state.displayedCategories.first().isSystemCategory)
+
     Scaffold(
+        topProgressiveBlurFeather = if (showCategoryTabs) 0.dp else 16.dp,
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
                 defaultTitle = stringResource(MR.strings.label_library),

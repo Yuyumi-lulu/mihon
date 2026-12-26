@@ -74,6 +74,16 @@ fun resolveBottomProgressiveBlurHeightDp(navBarHeightDp: Dp, featherDp: Dp): Dp 
     return navBarHeightDp + featherDp.coerceAtLeast(0.dp)
 }
 
+/**
+ * Computes the height of the top-edge progressive blur: the taller of the top bar and status bar,
+ * extended by [featherDp] so content softens into the header instead of cutting off.
+ */
+fun resolveTopProgressiveBlurHeightDp(topBarHeightDp: Dp, statusBarTopDp: Dp, featherDp: Dp): Dp {
+    val feather = featherDp.coerceAtLeast(0.dp)
+    val chrome = if (topBarHeightDp > 0.dp) maxOf(topBarHeightDp, statusBarTopDp) else statusBarTopDp
+    return chrome + feather
+}
+
 enum class ProgressiveBlurDirection {
     TopToBottom,
     BottomToTop,

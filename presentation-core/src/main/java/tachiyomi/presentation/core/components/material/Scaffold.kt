@@ -3,6 +3,11 @@ package tachiyomi.presentation.core.components.material
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
@@ -12,19 +17,29 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
+/**
+ * @param enableTopProgressiveBlur blurs content scrolling under the top bar and status bar.
+ * Disable for nested scaffolds and full-bleed screens that draw their own header.
+ * @param topProgressiveBlurFeather extra blur below the top bar; use 0.dp when tabs dock under it
+ * so they stay sharp.
+ */
 @Composable
 fun Scaffold(
     modifier: Modifier = Modifier,
@@ -39,10 +54,16 @@ fun Scaffold(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    enableTopProgressiveBlur: Boolean = true,
+    topProgressiveBlurFeather: Dp = TopBlurFeather,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val showTopBlur = enableTopProgressiveBlur && glassEnabled
+    val topBarBackdrop = rememberLiquidGlassBackdropState()
     val floatingNavClearance = LocalFloatingNavBarClearance.current
     val effectiveWindowInsets = if (floatingNavClearance > 0.dp) {
         contentWindowInsets.union(WindowInsets(bottom = floatingNavClearance))
@@ -52,7 +73,17 @@ fun Scaffold(
 
     androidx.compose.material3.Scaffold(
         modifier = modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-        topBar = { topBar(topBarScrollBehavior) },
+        topBar = {
+            if (enableTopProgressiveBlur) {
+                CompositionLocalProvider(LocalTopBarBackdrop provides topBarBackdrop) {
+                    Box(modifier = Modifier.onSizeChanged { topBarHeightPx = it.height }) {
+                        topBar(topBarScrollBehavior)
+                    }
+                }
+            } else {
+                topBar(topBarScrollBehavior)
+            }
+        },
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         floatingActionButton = {
@@ -70,7 +101,63 @@ fun Scaffold(
                 if (fabHeight == 0) 0.dp else with(density) { fabHeight.toDp() } + FabSpacing
             }
         }
-        content(paddingValues)
+        if (!enableTopProgressiveBlur) {
+            content(paddingValues)
+        } else {
+            TopBlurredContent(
+                backdropState = topBarBackdrop,
+                showTopBlur = showTopBlur,
+                containerColor = containerColor,
+                topBarHeightDp = with(density) { topBarHeightPx.toDp() },
+                featherDp = topProgressiveBlurFeather,
+            ) {
+                content(paddingValues)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBlurredContent(
+    backdropState: LiquidGlassBackdropState,
+    showTopBlur: Boolean,
+    containerColor: Color,
+    topBarHeightDp: Dp,
+    featherDp: Dp,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquidGlassSource(
+                    state = backdropState,
+                    enabled = showTopBlur && isLiquidGlassBlurSupported(),
+                    backgroundColor = containerColor,
+                ),
+        ) {
+            content()
+        }
+
+        if (showTopBlur) {
+            val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val topBlurHeight = resolveTopProgressiveBlurHeightDp(
+                topBarHeightDp = topBarHeightDp,
+                statusBarTopDp = statusBarTopDp,
+                featherDp = featherDp,
+            )
+            ProgressiveEdgeBlurOverlay(
+                backdropState = backdropState,
+                enabled = true,
+                direction = ProgressiveBlurDirection.TopToBottom,
+                isLightSurface = containerColor.luminance() > 0.5f,
+                fadeBaseColor = containerColor,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(topBlurHeight),
+            )
+        }
     }
 }
 
@@ -89,3 +176,4 @@ private class FabAwarePaddingValues(
     override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + extraBottom()
 }
 private val FabSpacing = 16.dp
+private val TopBlurFeather = 16.dp

@@ -2,6 +2,7 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
@@ -64,6 +66,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.GlassBubbleIconButton
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.AliaGlassTokens
+import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -88,6 +91,7 @@ fun AppBar(
     actionModeActions: @Composable RowScope.() -> Unit = {},
 
     prominentTitle: Boolean = false,
+    titleAlpha: Float = 1f,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val isActionMode by remember(actionModeCounter) {
@@ -116,6 +120,7 @@ fun AppBar(
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
         prominentTitle = prominentTitle,
+        titleAlpha = titleAlpha,
         scrollBehavior = scrollBehavior,
     )
 }
@@ -137,9 +142,12 @@ fun AppBar(
     onCancelActionMode: () -> Unit = {},
 
     prominentTitle: Boolean = false,
+    titleAlpha: Float = 1f,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
     val isScrolled = (scrollBehavior?.state?.overlappedFraction ?: 0f) > 0.01f
+    val useGlassChrome = backgroundColor == null && !isActionMode && glassEnabled
     val useProminentHeader = prominentTitle && !isActionMode
 
     Column(modifier = modifier) {
@@ -167,17 +175,33 @@ fun AppBar(
                     }
                 }
             },
-            title = titleContent,
+            title = {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (isActionMode) 1f else titleAlpha
+                    },
+                ) {
+                    titleContent()
+                }
+            },
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    elevation = if (isActionMode) 3.dp else 0.dp,
-                ),
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+                containerColor = when {
+                    useGlassChrome -> Color.Transparent
+                    backgroundColor != null -> backgroundColor
+                    else -> MaterialTheme.colorScheme.surfaceColorAtElevation(
+                        elevation = if (isActionMode) 3.dp else 0.dp,
+                    )
+                },
+                scrolledContainerColor = if (useGlassChrome) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                },
             ),
             scrollBehavior = scrollBehavior,
         )
-        if (isScrolled) {
+        if (isScrolled && !useGlassChrome) {
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,

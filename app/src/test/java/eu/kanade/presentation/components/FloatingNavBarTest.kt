@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
 import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
+import tachiyomi.presentation.core.components.material.resolveTopProgressiveBlurHeightDp
 import tachiyomi.presentation.core.components.material.smootherStep
 
 class FloatingNavBarTest {
@@ -62,5 +63,25 @@ class FloatingNavBarTest {
         assertEquals(0.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = (-4).dp, featherDp = 8.dp))
         assertEquals(80.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = 72.dp, featherDp = 8.dp))
         assertEquals(72.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = 72.dp, featherDp = (-4).dp))
+    }
+
+    @Test
+    fun topProgressiveBlurHeightRespectsTopBarStatusBarAndFeather() {
+        assertEquals(
+            80.dp,
+            resolveTopProgressiveBlurHeightDp(topBarHeightDp = 64.dp, statusBarTopDp = 24.dp, featherDp = 16.dp),
+        )
+        assertEquals(
+            40.dp,
+            resolveTopProgressiveBlurHeightDp(topBarHeightDp = 0.dp, statusBarTopDp = 24.dp, featherDp = 16.dp),
+        )
+        assertEquals(
+            32.dp,
+            resolveTopProgressiveBlurHeightDp(topBarHeightDp = 16.dp, statusBarTopDp = 32.dp, featherDp = 0.dp),
+        )
+        assertEquals(
+            64.dp,
+            resolveTopProgressiveBlurHeightDp(topBarHeightDp = 64.dp, statusBarTopDp = 24.dp, featherDp = (-8).dp),
+        )
     }
 }

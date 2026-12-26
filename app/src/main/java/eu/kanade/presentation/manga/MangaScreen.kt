@@ -278,6 +278,7 @@ private fun MangaScreenSmallImpl(
     }
 
     Scaffold(
+        enableTopProgressiveBlur = false,
         topBar = {
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
@@ -518,6 +519,7 @@ fun MangaScreenLargeImpl(
     }
 
     Scaffold(
+        enableTopProgressiveBlur = false,
         topBar = {
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
