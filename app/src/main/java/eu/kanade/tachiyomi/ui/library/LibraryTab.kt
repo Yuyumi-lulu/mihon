@@ -111,8 +111,7 @@ fun LibraryTab() {
                 },
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,
-                // For scroll overlay when no tab
-                scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = {

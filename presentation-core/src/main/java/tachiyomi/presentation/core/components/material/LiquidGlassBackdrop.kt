@@ -6,6 +6,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -274,6 +275,8 @@ fun Modifier.liquidGlassBarSurface(
 
 /**
  * Non-interactive soft blur strip placed behind floating chrome to progressively fade scrolling content.
+ * Uses an 8-stop EaseInOut mask matching BitChord's top scroll-edge feel, with a light tint over live
+ * API 31+ blur and a smooth surface gradient fallback when blur is unavailable.
  */
 @Composable
 fun ProgressiveEdgeBlurOverlay(
@@ -282,38 +285,21 @@ fun ProgressiveEdgeBlurOverlay(
     direction: ProgressiveBlurDirection,
     isLightSurface: Boolean,
     modifier: Modifier = Modifier,
+    fadeBaseColor: Color = if (isLightSurface) Color.White else Color.Black,
     blurRadius: Dp = AliaGlassTokens.ProgressiveBlurRadius,
 ) {
     if (!enabled) return
 
-    val fadeBaseColor = if (isLightSurface) {
-        Color(0xFFFFFFFF).copy(alpha = 0.72f)
-    } else {
-        Color(0xFF000000).copy(alpha = 0.72f)
+    val liveTintColor = fadeBaseColor.copy(alpha = 0.28f)
+    val fallbackTintColor = fadeBaseColor.copy(alpha = 0.88f)
+    val liveGradientBrush = remember(direction, liveTintColor) {
+        buildEdgeTintBrush(direction, liveTintColor)
     }
-    val gradientBrush = when (direction) {
-        ProgressiveBlurDirection.TopToBottom -> Brush.verticalGradient(
-            0f to fadeBaseColor,
-            0.55f to fadeBaseColor.copy(alpha = fadeBaseColor.alpha * 0.45f),
-            1f to Color.Transparent,
-        )
-        ProgressiveBlurDirection.BottomToTop -> Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.45f to fadeBaseColor.copy(alpha = fadeBaseColor.alpha * 0.45f),
-            1f to fadeBaseColor,
-        )
+    val fallbackGradientBrush = remember(direction, fallbackTintColor) {
+        buildEdgeTintBrush(direction, fallbackTintColor)
     }
-    val maskBrush = when (direction) {
-        ProgressiveBlurDirection.TopToBottom -> Brush.verticalGradient(
-            0f to Color.Black,
-            0.6f to Color.Black.copy(alpha = 0.5f),
-            1f to Color.Transparent,
-        )
-        ProgressiveBlurDirection.BottomToTop -> Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.4f to Color.Black.copy(alpha = 0.5f),
-            1f to Color.Black,
-        )
+    val maskBrush = remember(direction) {
+        buildProgressiveEdgeMask(direction)
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropState != null) {
@@ -334,17 +320,55 @@ fun ProgressiveEdgeBlurOverlay(
                         progressiveMask = maskBrush,
                         maskPaint = maskPaint,
                     )
-                    drawRect(brush = gradientBrush, alpha = if (drewBlur) 1f else 0.9f)
+                    drawRect(brush = if (drewBlur) liveGradientBrush else fallbackGradientBrush)
                 },
         )
     } else {
         Box(
             modifier = modifier.drawBehind {
-                drawRect(brush = gradientBrush)
+                drawRect(brush = fallbackGradientBrush)
             },
         )
     }
 }
+
+private const val PROGRESSIVE_MASK_STOPS = 8
+private const val PROGRESSIVE_FADE_START = 0.58f
+
+private fun buildProgressiveEdgeMask(direction: ProgressiveBlurDirection): Brush {
+    val stops = Array(PROGRESSIVE_MASK_STOPS + 1) { index ->
+        val t = index / PROGRESSIVE_MASK_STOPS.toFloat()
+        val easedAlpha = 1f - EaseInOut.transform(t)
+        when (direction) {
+            ProgressiveBlurDirection.TopToBottom -> {
+                val at = PROGRESSIVE_FADE_START + (1f - PROGRESSIVE_FADE_START) * t
+                at to Color.Black.copy(alpha = easedAlpha)
+            }
+            ProgressiveBlurDirection.BottomToTop -> {
+                val at = (1f - PROGRESSIVE_FADE_START) * (1f - t)
+                at to Color.Black.copy(alpha = easedAlpha)
+            }
+        }
+    }
+    if (direction == ProgressiveBlurDirection.BottomToTop) {
+        stops.reverse()
+    }
+    return Brush.verticalGradient(colorStops = stops)
+}
+
+private fun buildEdgeTintBrush(direction: ProgressiveBlurDirection, baseColor: Color): Brush =
+    when (direction) {
+        ProgressiveBlurDirection.TopToBottom -> Brush.verticalGradient(
+            0f to baseColor,
+            0.55f to baseColor.copy(alpha = baseColor.alpha * 0.45f),
+            1f to Color.Transparent,
+        )
+        ProgressiveBlurDirection.BottomToTop -> Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.45f to baseColor.copy(alpha = baseColor.alpha * 0.45f),
+            1f to baseColor,
+        )
+    }
 
 /**
  * Applies native Android 12+ cross-window blur behind a dialog or modal bottom sheet window
