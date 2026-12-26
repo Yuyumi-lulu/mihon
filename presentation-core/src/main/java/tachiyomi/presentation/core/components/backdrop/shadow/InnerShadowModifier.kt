@@ -29,15 +29,17 @@ import tachiyomi.presentation.core.components.backdrop.isRenderEffectSupported
 internal class InnerShadowElement(
     val shapeProvider: ShapeProvider,
     val shadow: () -> InnerShadow?,
+    val enabled: () -> Boolean = { true },
 ) : ModifierNodeElement<InnerShadowNode>() {
 
     override fun create(): InnerShadowNode {
-        return InnerShadowNode(shapeProvider, shadow)
+        return InnerShadowNode(shapeProvider, shadow, enabled)
     }
 
     override fun update(node: InnerShadowNode) {
         node.shapeProvider = shapeProvider
         node.shadow = shadow
+        node.enabled = enabled
         node.invalidateDraw()
     }
 
@@ -45,6 +47,7 @@ internal class InnerShadowElement(
         name = "innerShadow"
         properties["shapeProvider"] = shapeProvider
         properties["shadow"] = shadow
+        properties["enabled"] = enabled
     }
 
     override fun equals(other: Any?): Boolean {
@@ -53,6 +56,7 @@ internal class InnerShadowElement(
 
         if (shapeProvider != other.shapeProvider) return false
         if (shadow != other.shadow) return false
+        if (enabled != other.enabled) return false
 
         return true
     }
@@ -60,6 +64,7 @@ internal class InnerShadowElement(
     override fun hashCode(): Int {
         var result = shapeProvider.hashCode()
         result = 31 * result + shadow.hashCode()
+        result = 31 * result + enabled.hashCode()
         return result
     }
 }
@@ -67,6 +72,7 @@ internal class InnerShadowElement(
 internal class InnerShadowNode(
     var shapeProvider: ShapeProvider,
     var shadow: () -> InnerShadow?,
+    var enabled: () -> Boolean,
 ) : DrawModifierNode, Modifier.Node() {
 
     override val shouldAutoInvalidate: Boolean = false
@@ -81,7 +87,7 @@ internal class InnerShadowNode(
     override fun ContentDrawScope.draw() {
         drawContent()
 
-        if (!isRenderEffectSupported()) return
+        if (!enabled() || !isRenderEffectSupported() || size.width < 1f || size.height < 1f) return
 
         val shadow = shadow() ?: return
 

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,9 +49,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -64,7 +67,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -296,10 +298,13 @@ fun HomeScreen() {
             featherDp = DOCK_PILL_GAP,
         )
         val backgroundColor = MaterialTheme.colorScheme.background
-        val appBackdrop = rememberLayerBackdrop {
-            drawRect(backgroundColor)
-            drawContent()
+        val appBackdropDraw: ContentDrawScope.() -> Unit = remember(backgroundColor) {
+            {
+                drawRect(backgroundColor)
+                drawContent()
+            }
         }
+        val appBackdrop = rememberLayerBackdrop(onDraw = appBackdropDraw)
         val effectiveGlass = glassBlurEnabled && isLiquidGlassBlurSupported() && bottomNavVisible
         val activeBackdrop = if (effectiveGlass) appBackdrop else null
         val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -618,69 +623,71 @@ private fun ContinueReadingLaunchOverlay(
         )
     }
 
-    val fraction = progress.value
-    val leftPx = lerp(launch.startBounds.left, 0f, fraction)
-    val topPx = lerp(launch.startBounds.top, 0f, fraction)
-    val widthPx = lerp(launch.startBounds.width, containerSize.width.toFloat(), fraction)
-    val heightPx = lerp(launch.startBounds.height, containerSize.height.toFloat(), fraction)
-    val cornerRadius = lerp(28.dp, 0.dp, fraction)
-    val surfaceColor = lerp(AliaGlassTokens.fallbackSurfaceColor(isLightSurface), targetBackgroundColor, fraction)
+    val fallbackColor = AliaGlassTokens.fallbackSurfaceColor(isLightSurface)
     val contentColor = if (isLightSurface) Color.Black else Color.White
-    val contentAlpha = (1f - fraction * 1.4f).coerceIn(0f, 1f)
     val coverShape = remember { RoundedCornerShape(8.dp) }
+    val subtitle = if (launch.item.chapterNumber > -1.0) {
+        stringResource(
+            MR.strings.continue_reading_chapter,
+            formatChapterNumber(launch.item.chapterNumber),
+        )
+    } else {
+        stringResource(MR.strings.continue_reading_label)
+    }
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-            .size(
-                width = with(density) { widthPx.toDp() },
-                height = with(density) { heightPx.toDp() },
-            )
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(surfaceColor),
-    ) {
-        if (contentAlpha > 0.01f) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp)
-                    .graphicsLayer {
-                        alpha = contentAlpha
-                        translationY = -with(density) { 12.dp.toPx() } * fraction
-                    },
-            ) {
-                MangaCover.Square(
-                    data = launch.item.coverData,
-                    shape = coverShape,
-                    modifier = Modifier.size(40.dp),
+            .fillMaxSize()
+            .drawBehind {
+                val fraction = progress.value
+                val leftPx = lerp(launch.startBounds.left, 0f, fraction)
+                val topPx = lerp(launch.startBounds.top, 0f, fraction)
+                val widthPx = lerp(launch.startBounds.width, containerSize.width.toFloat(), fraction)
+                val heightPx = lerp(launch.startBounds.height, containerSize.height.toFloat(), fraction)
+                val cornerPx = lerp(28.dp.toPx(), 0f, fraction)
+                val surfaceColor = lerp(fallbackColor, targetBackgroundColor, fraction)
+                drawRoundRect(
+                    color = surfaceColor,
+                    topLeft = Offset(leftPx, topPx),
+                    size = Size(widthPx, heightPx),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = launch.item.title,
-                        color = contentColor,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = if (launch.item.chapterNumber > -1.0) {
-                        stringResource(
-                            MR.strings.continue_reading_chapter,
-                            formatChapterNumber(launch.item.chapterNumber),
-                        )
-                    } else {
-                        stringResource(MR.strings.continue_reading_label)
-                    }
-                    Text(
-                        text = subtitle,
-                        color = contentColor.copy(alpha = 0.66f),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .width(with(density) { launch.startBounds.width.toDp() })
+                .height(56.dp)
+                .graphicsLayer {
+                    val fraction = progress.value
+                    translationX = lerp(launch.startBounds.left, 0f, fraction)
+                    translationY = lerp(launch.startBounds.top, 0f, fraction) - 12.dp.toPx() * fraction
+                    alpha = (1f - fraction * 1.4f).coerceIn(0f, 1f)
                 }
+                .padding(horizontal = 12.dp),
+        ) {
+            MangaCover.Square(
+                data = launch.item.coverData,
+                shape = coverShape,
+                modifier = Modifier.size(40.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = launch.item.title,
+                    color = contentColor,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    color = contentColor.copy(alpha = 0.66f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

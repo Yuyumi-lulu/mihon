@@ -10,6 +10,7 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -48,6 +49,7 @@ import kotlin.math.roundToInt
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }
 private val DefaultOnDrawBackdrop: DrawScope.(DrawScope.() -> Unit) -> Unit = { it() }
+private val AlwaysEnabled: () -> Boolean = { true }
 
 fun Modifier.drawPlainBackdrop(
     backdrop: Backdrop,
@@ -60,6 +62,8 @@ fun Modifier.drawPlainBackdrop(
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
     backdropScale: Float = 1f,
+    enabled: () -> Boolean = AlwaysEnabled,
+    exportEnabled: () -> Boolean = AlwaysEnabled,
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -82,6 +86,8 @@ fun Modifier.drawPlainBackdrop(
                 onDrawSurface = onDrawSurface,
                 onDrawFront = onDrawFront,
                 backdropScale = backdropScale,
+                enabled = enabled,
+                exportEnabled = exportEnabled,
             ),
         )
 }
@@ -100,6 +106,8 @@ fun Modifier.drawBackdrop(
     onDrawSurface: (DrawScope.() -> Unit)? = null,
     onDrawFront: (DrawScope.() -> Unit)? = null,
     backdropScale: Float = 1f,
+    enabled: () -> Boolean = AlwaysEnabled,
+    exportEnabled: () -> Boolean = AlwaysEnabled,
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -115,6 +123,7 @@ fun Modifier.drawBackdrop(
                 InnerShadowElement(
                     shapeProvider = shapeProvider,
                     shadow = innerShadow,
+                    enabled = enabled,
                 )
             } else {
                 Modifier
@@ -125,6 +134,7 @@ fun Modifier.drawBackdrop(
                 ShadowElement(
                     shapeProvider = shapeProvider,
                     shadow = shadow,
+                    enabled = enabled,
                 )
             } else {
                 Modifier
@@ -135,6 +145,7 @@ fun Modifier.drawBackdrop(
                 HighlightElement(
                     shapeProvider = shapeProvider,
                     highlight = highlight,
+                    enabled = enabled,
                 )
             } else {
                 Modifier
@@ -152,6 +163,8 @@ fun Modifier.drawBackdrop(
                 onDrawSurface = onDrawSurface,
                 onDrawFront = onDrawFront,
                 backdropScale = backdropScale,
+                enabled = enabled,
+                exportEnabled = exportEnabled,
             ),
         )
 }
@@ -167,6 +180,8 @@ private class DrawBackdropElement(
     val onDrawSurface: (DrawScope.() -> Unit)?,
     val onDrawFront: (DrawScope.() -> Unit)?,
     val backdropScale: Float,
+    val enabled: () -> Boolean,
+    val exportEnabled: () -> Boolean,
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode {
@@ -181,6 +196,8 @@ private class DrawBackdropElement(
             onDrawSurface = onDrawSurface,
             onDrawFront = onDrawFront,
             backdropScale = backdropScale,
+            enabled = enabled,
+            exportEnabled = exportEnabled,
         )
     }
 
@@ -198,6 +215,8 @@ private class DrawBackdropElement(
         node.onDrawSurface = onDrawSurface
         node.onDrawFront = onDrawFront
         node.backdropScale = backdropScale
+        node.enabled = enabled
+        node.exportEnabled = exportEnabled
         node.invalidateDrawCache()
     }
 
@@ -213,6 +232,8 @@ private class DrawBackdropElement(
         properties["onDrawSurface"] = onDrawSurface
         properties["onDrawFront"] = onDrawFront
         properties["backdropScale"] = backdropScale
+        properties["enabled"] = enabled
+        properties["exportEnabled"] = exportEnabled
     }
 
     override fun equals(other: Any?): Boolean {
@@ -229,6 +250,8 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawFront != other.onDrawFront) return false
         if (backdropScale != other.backdropScale) return false
+        if (enabled != other.enabled) return false
+        if (exportEnabled != other.exportEnabled) return false
 
         return true
     }
@@ -244,6 +267,8 @@ private class DrawBackdropElement(
         result = 31 * result + (onDrawSurface?.hashCode() ?: 0)
         result = 31 * result + (onDrawFront?.hashCode() ?: 0)
         result = 31 * result + backdropScale.hashCode()
+        result = 31 * result + enabled.hashCode()
+        result = 31 * result + exportEnabled.hashCode()
         return result
     }
 }
@@ -259,6 +284,8 @@ private class DrawBackdropNode(
     var onDrawSurface: (DrawScope.() -> Unit)?,
     var onDrawFront: (DrawScope.() -> Unit)?,
     var backdropScale: Float,
+    var enabled: () -> Boolean,
+    var exportEnabled: () -> Boolean,
 ) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode, Modifier.Node() {
 
     private val effectScope =
@@ -272,7 +299,7 @@ private class DrawBackdropNode(
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
         shape = shapeProvider.shape
-        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        compositingStrategy = CompositingStrategy.Offscreen
     }
 
     private var layoutCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
@@ -318,42 +345,49 @@ private class DrawBackdropNode(
         }
     }
 
-    private val drawBackdropLayer: DrawScope.() -> Unit = {
-        val layer = graphicsLayer
-        if (layer != null) {
-            val padPx = padding.toInt()
-            val activeScale = effectiveScale()
-            val layerSize = if (activeScale < 1f) {
-                IntSize(
-                    width = ((size.width * activeScale).roundToInt() + padPx * 2).coerceAtLeast(1),
-                    height = ((size.height * activeScale).roundToInt() + padPx * 2).coerceAtLeast(1),
-                )
-            } else {
-                IntSize(
-                    width = (size.width.toInt() + padPx * 2).coerceAtLeast(1),
-                    height = (size.height.toInt() + padPx * 2).coerceAtLeast(1),
-                )
-            }
+    private fun DrawScope.recordBackdropLayer() {
+        val layer = graphicsLayer ?: return
+        val padPx = padding.toInt()
+        val activeScale = effectiveScale()
+        val scaledW = if (activeScale < 1f) {
+            (size.width * activeScale).roundToInt().coerceAtLeast(1)
+        } else {
+            size.width.toInt().coerceAtLeast(1)
+        }
+        val scaledH = if (activeScale < 1f) {
+            (size.height * activeScale).roundToInt().coerceAtLeast(1)
+        } else {
+            size.height.toInt().coerceAtLeast(1)
+        }
+        val layerSize = IntSize(
+            width = scaledW + padPx * 2,
+            height = scaledH + padPx * 2,
+        )
 
-            recordLayer(
-                layer,
-                size = layerSize,
-                block = recordBackdropBlock,
-            )
+        recordLayer(
+            layer,
+            size = layerSize,
+            block = recordBackdropBlock,
+        )
 
-            layer.topLeft =
-                if (padPx != 0) {
-                    IntOffset(-padPx, -padPx)
-                } else {
-                    IntOffset.Zero
-                }
-            if (activeScale < 1f) {
-                scale(scaleX = 1f / activeScale, scaleY = 1f / activeScale, pivot = Offset.Zero) {
-                    drawLayer(layer)
-                }
-            } else {
+        layer.topLeft = if (padPx != 0) IntOffset(-padPx, -padPx) else IntOffset.Zero
+    }
+
+    private fun DrawScope.paintBackdropLayer() {
+        val layer = graphicsLayer ?: return
+        val activeScale = effectiveScale()
+        if (activeScale < 1f) {
+            val scaledW = (size.width * activeScale).roundToInt().coerceAtLeast(1)
+            val scaledH = (size.height * activeScale).roundToInt().coerceAtLeast(1)
+            scale(
+                scaleX = size.width / scaledW.toFloat(),
+                scaleY = size.height / scaledH.toFloat(),
+                pivot = Offset.Zero,
+            ) {
                 drawLayer(layer)
             }
+        } else {
+            drawLayer(layer)
         }
     }
 
@@ -368,23 +402,30 @@ private class DrawBackdropNode(
     }
 
     override fun ContentDrawScope.draw() {
+        if (!enabled() || size.width < 1f || size.height < 1f) {
+            drawContent()
+            return
+        }
         unscaledDensity = Density(this.density, this.fontScale)
         if (effectScope.update(this, effectiveScale())) {
             updateEffects()
         }
 
+        recordBackdropLayer()
         onDrawBehind?.invoke(this)
-        drawBackdropLayer()
+        paintBackdropLayer()
         onDrawSurface?.invoke(this)
         drawContent()
         onDrawFront?.invoke(this)
 
-        exportedBackdrop?.graphicsLayer?.let { layer ->
-            recordLayer(layer) {
-                onDrawBehind?.invoke(this)
-                drawBackdropLayer()
-                onDrawSurface?.invoke(this)
-                onDrawFront?.invoke(this)
+        if (exportEnabled()) {
+            exportedBackdrop?.graphicsLayer?.let { layer ->
+                recordLayer(layer) {
+                    onDrawBehind?.invoke(this)
+                    paintBackdropLayer()
+                    onDrawSurface?.invoke(this)
+                    onDrawFront?.invoke(this)
+                }
             }
         }
     }

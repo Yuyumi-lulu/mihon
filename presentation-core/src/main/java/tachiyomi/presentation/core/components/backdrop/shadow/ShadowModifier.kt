@@ -4,6 +4,7 @@
 package tachiyomi.presentation.core.components.backdrop.shadow
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawOutline
@@ -20,6 +21,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import tachiyomi.presentation.core.components.backdrop.internal.ShapeProvider
 import tachiyomi.presentation.core.components.backdrop.internal.blur
 import kotlin.math.ceil
@@ -27,15 +29,18 @@ import kotlin.math.ceil
 internal class ShadowElement(
     val shapeProvider: ShapeProvider,
     val shadow: () -> Shadow?,
+    val enabled: () -> Boolean = { true },
 ) : ModifierNodeElement<ShadowNode>() {
 
     override fun create(): ShadowNode {
-        return ShadowNode(shapeProvider, shadow)
+        return ShadowNode(shapeProvider, shadow, enabled)
     }
 
     override fun update(node: ShadowNode) {
         node.shapeProvider = shapeProvider
         node.shadow = shadow
+        node.enabled = enabled
+        node.clearCache()
         node.invalidateDraw()
     }
 
@@ -43,6 +48,7 @@ internal class ShadowElement(
         name = "shadow"
         properties["shapeProvider"] = shapeProvider
         properties["shadow"] = shadow
+        properties["enabled"] = enabled
     }
 
     override fun equals(other: Any?): Boolean {
@@ -51,6 +57,7 @@ internal class ShadowElement(
 
         if (shapeProvider != other.shapeProvider) return false
         if (shadow != other.shadow) return false
+        if (enabled != other.enabled) return false
 
         return true
     }
@@ -58,6 +65,7 @@ internal class ShadowElement(
     override fun hashCode(): Int {
         var result = shapeProvider.hashCode()
         result = 31 * result + shadow.hashCode()
+        result = 31 * result + enabled.hashCode()
         return result
     }
 }
@@ -65,6 +73,7 @@ internal class ShadowElement(
 internal class ShadowNode(
     var shapeProvider: ShapeProvider,
     var shadow: () -> Shadow?,
+    var enabled: () -> Boolean,
 ) : DrawModifierNode, Modifier.Node() {
 
     override val shouldAutoInvalidate: Boolean = false
@@ -73,36 +82,60 @@ internal class ShadowNode(
 
     private val paint = Paint()
 
+    private var prevSize: Size = Size.Unspecified
+    private var prevLayoutDirection: LayoutDirection? = null
+    private var prevDensity: Float = Float.NaN
+    private var prevShadow: Shadow? = null
+
+    fun clearCache() {
+        prevSize = Size.Unspecified
+        prevLayoutDirection = null
+        prevDensity = Float.NaN
+        prevShadow = null
+    }
+
     override fun ContentDrawScope.draw() {
+        if (!enabled() || size.width < 1f || size.height < 1f) {
+            return drawContent()
+        }
         val shadow = shadow() ?: return drawContent()
 
         val shadowLayer = shadowLayer
         if (shadowLayer != null) {
-            val size = size
-            val density: Density = this
-            val layoutDirection = layoutDirection
-
             val radius = shadow.radius.toPx()
-            val offsetX = shadow.offset.x.toPx()
-            val offsetY = shadow.offset.y.toPx()
-            val shadowSize = IntSize(
-                ceil(size.width + radius * 4f + offsetX).toInt(),
-                ceil(size.height + radius * 4f + offsetY).toInt(),
-            )
-            val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
+            val density: Density = this
+            val needsRecord = prevSize != size ||
+                prevLayoutDirection != layoutDirection ||
+                prevDensity != density.density ||
+                prevShadow != shadow
 
-            configurePaint(shadow)
+            if (needsRecord) {
+                val offsetX = shadow.offset.x.toPx()
+                val offsetY = shadow.offset.y.toPx()
+                val shadowSize = IntSize(
+                    ceil(size.width + radius * 4f + offsetX).toInt(),
+                    ceil(size.height + radius * 4f + offsetY).toInt(),
+                )
+                val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
 
-            shadowLayer.alpha = shadow.alpha
-            shadowLayer.blendMode = shadow.blendMode
-            shadowLayer.record(shadowSize) {
-                translate(radius * 2f + offsetX, radius * 2f + offsetY) {
-                    val canvas = drawContext.canvas
-                    canvas.drawOutline(outline, paint)
-                    canvas.translate(-offsetX, -offsetY)
-                    canvas.drawOutline(outline, ShadowMaskPaint)
-                    canvas.translate(offsetX, offsetY)
+                configurePaint(shadow)
+
+                shadowLayer.alpha = shadow.alpha
+                shadowLayer.blendMode = shadow.blendMode
+                shadowLayer.record(shadowSize) {
+                    translate(radius * 2f + offsetX, radius * 2f + offsetY) {
+                        val canvas = drawContext.canvas
+                        canvas.drawOutline(outline, paint)
+                        canvas.translate(-offsetX, -offsetY)
+                        canvas.drawOutline(outline, ShadowMaskPaint)
+                        canvas.translate(offsetX, offsetY)
+                    }
                 }
+
+                prevSize = size
+                prevLayoutDirection = layoutDirection
+                prevDensity = density.density
+                prevShadow = shadow
             }
 
             translate(-radius * 2f, -radius * 2f) {
@@ -127,6 +160,7 @@ internal class ShadowNode(
             graphicsContext.releaseGraphicsLayer(layer)
             shadowLayer = null
         }
+        clearCache()
     }
 
     private fun DrawScope.configurePaint(shadow: Shadow) {

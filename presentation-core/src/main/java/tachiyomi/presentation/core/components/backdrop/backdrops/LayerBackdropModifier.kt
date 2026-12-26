@@ -5,6 +5,7 @@ package tachiyomi.presentation.core.components.backdrop.backdrops
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -56,8 +57,12 @@ private class LayerBackdropNode(
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     override fun ContentDrawScope.draw() {
-        drawContent()
-        recordLayer(backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
+        if (size.width >= 1f && size.height >= 1f) {
+            recordLayer(backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
+            drawLayer(backdrop.graphicsLayer)
+        } else {
+            drawContent()
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

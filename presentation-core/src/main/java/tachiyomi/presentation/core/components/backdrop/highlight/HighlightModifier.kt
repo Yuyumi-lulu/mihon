@@ -4,6 +4,7 @@
 package tachiyomi.presentation.core.components.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -21,6 +22,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
 import tachiyomi.presentation.core.components.backdrop.RuntimeShaderCacheImpl
 import tachiyomi.presentation.core.components.backdrop.internal.ShapeProvider
@@ -33,15 +35,18 @@ import kotlin.math.ceil
 internal class HighlightElement(
     val shapeProvider: ShapeProvider,
     val highlight: () -> Highlight?,
+    val enabled: () -> Boolean = { true },
 ) : ModifierNodeElement<HighlightNode>() {
 
     override fun create(): HighlightNode {
-        return HighlightNode(shapeProvider, highlight)
+        return HighlightNode(shapeProvider, highlight, enabled)
     }
 
     override fun update(node: HighlightNode) {
         node.shapeProvider = shapeProvider
         node.highlight = highlight
+        node.enabled = enabled
+        node.clearCache()
         node.invalidateDraw()
     }
 
@@ -49,6 +54,7 @@ internal class HighlightElement(
         name = "highlight"
         properties["shapeProvider"] = shapeProvider
         properties["highlight"] = highlight
+        properties["enabled"] = enabled
     }
 
     override fun equals(other: Any?): Boolean {
@@ -57,6 +63,7 @@ internal class HighlightElement(
 
         if (shapeProvider != other.shapeProvider) return false
         if (highlight != other.highlight) return false
+        if (enabled != other.enabled) return false
 
         return true
     }
@@ -64,6 +71,7 @@ internal class HighlightElement(
     override fun hashCode(): Int {
         var result = shapeProvider.hashCode()
         result = 31 * result + highlight.hashCode()
+        result = 31 * result + enabled.hashCode()
         return result
     }
 }
@@ -71,6 +79,7 @@ internal class HighlightElement(
 internal class HighlightNode(
     var shapeProvider: ShapeProvider,
     var highlight: () -> Highlight?,
+    var enabled: () -> Boolean,
 ) : DrawModifierNode, Modifier.Node() {
 
     override val shouldAutoInvalidate: Boolean = false
@@ -85,9 +94,22 @@ internal class HighlightNode(
 
     private val runtimeShaderCache = RuntimeShaderCacheImpl()
 
-    private var prevStyle: HighlightStyle? = null
+    private var prevSize: Size = Size.Unspecified
+    private var prevLayoutDirection: LayoutDirection? = null
+    private var prevDensity: Float = Float.NaN
+    private var prevHighlight: Highlight? = null
+
+    fun clearCache() {
+        prevSize = Size.Unspecified
+        prevLayoutDirection = null
+        prevDensity = Float.NaN
+        prevHighlight = null
+    }
 
     override fun ContentDrawScope.draw() {
+        if (!enabled() || size.width < 1f || size.height < 1f) {
+            return drawContent()
+        }
         val highlight = highlight()
         if (highlight == null || highlight.width.value <= 0f) {
             return drawContent()
@@ -95,20 +117,20 @@ internal class HighlightNode(
 
         drawContent()
 
-        val highlightLayer = highlightLayer
-        if (highlightLayer != null) {
-            val size = size
-            val density: Density = this
-            val layoutDirection = layoutDirection
+        val highlightLayer = highlightLayer ?: return
+        val density: Density = this
+        val needsRecord = prevSize != size ||
+            prevLayoutDirection != layoutDirection ||
+            prevDensity != density.density ||
+            prevHighlight != highlight
 
-            val safeSize =
-                IntSize(
-                    ceil(size.width).toInt() + 2,
-                    ceil(size.height).toInt() + 2,
-                )
-
+        if (needsRecord) {
+            val safeSize = IntSize(
+                ceil(size.width).toInt() + 2,
+                ceil(size.height).toInt() + 2,
+            )
             val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
-            val clipPath =
+            val reusableClipPath =
                 if (outline is Outline.Rounded) {
                     clipPath ?: Path().also { clipPath = it }
                 } else {
@@ -123,15 +145,20 @@ internal class HighlightNode(
                 translate(1f, 1f) {
                     val canvas = drawContext.canvas
                     canvas.save()
-                    canvas.clipOutline(outline, clipPath)
+                    canvas.clipOutline(outline, reusableClipPath)
                     canvas.drawOutline(outline, paint)
                     canvas.restore()
                 }
             }
 
-            translate(-1f, -1f) {
-                drawLayer(highlightLayer)
-            }
+            prevSize = size
+            prevLayoutDirection = layoutDirection
+            prevDensity = density.density
+            prevHighlight = highlight
+        }
+
+        translate(-1f, -1f) {
+            drawLayer(highlightLayer)
         }
     }
 
@@ -148,7 +175,7 @@ internal class HighlightNode(
         }
         clipPath = null
         runtimeShaderCache.clear()
-        prevStyle = null
+        clearCache()
     }
 
     private fun DrawScope.configurePaint(highlight: Highlight) {

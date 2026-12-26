@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import tachiyomi.presentation.core.components.backdrop.backdrops.LayerBackdrop
 import tachiyomi.presentation.core.theme.AliaGlassTokens
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import android.graphics.RenderEffect as AndroidRenderEffect
 
@@ -82,6 +83,27 @@ fun resolveTopProgressiveBlurHeightDp(topBarHeightDp: Dp, statusBarTopDp: Dp, fe
     val feather = featherDp.coerceAtLeast(0.dp)
     val chrome = if (topBarHeightDp > 0.dp) maxOf(topBarHeightDp, statusBarTopDp) else statusBarTopDp
     return chrome + feather
+}
+
+internal data class ProgressiveBlurBandSpec(
+    val radiusFraction: Float,
+    val scale: Float,
+    val startAt: Float,
+    val endAt: Float,
+)
+
+internal val ProgressiveBlurBands = listOf(
+    ProgressiveBlurBandSpec(radiusFraction = 0.25f, scale = 1.0f, startAt = 0.00f, endAt = 0.42f),
+    ProgressiveBlurBandSpec(radiusFraction = 0.58f, scale = 0.5f, startAt = 0.20f, endAt = 0.68f),
+    ProgressiveBlurBandSpec(radiusFraction = 1.00f, scale = 0.5f, startAt = 0.48f, endAt = 0.92f),
+)
+
+/**
+ * Resolves the hardware Gaussian blur radius of each progressive blur band from [maxBlurRadius].
+ */
+fun resolveProgressiveBlurBandRadiiDp(maxBlurRadius: Dp): List<Dp> {
+    val clamped = maxBlurRadius.coerceAtLeast(0.dp)
+    return ProgressiveBlurBands.map { band -> clamped * band.radiusFraction }
 }
 
 enum class ProgressiveBlurDirection {
@@ -138,6 +160,40 @@ fun Modifier.liquidGlassSource(
         }
 }
 
+private class VibrantBlurEffectCache {
+    var cachedRadiusPx: Float = Float.NaN
+    var cachedEffect: RenderEffect? = null
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun getOrCreate(radiusPx: Float, saturation: Float): RenderEffect? {
+        if (radiusPx <= 0.5f) return null
+        if (abs(cachedRadiusPx - radiusPx) <= 0.05f && cachedEffect != null) {
+            return cachedEffect
+        }
+        val blur = AndroidRenderEffect.createBlurEffect(
+            radiusPx,
+            radiusPx,
+            Shader.TileMode.CLAMP,
+        )
+        val colorMatrix = ColorMatrix().apply { setSaturation(saturation) }
+        val vibrantBlur = AndroidRenderEffect.createColorFilterEffect(
+            ColorMatrixColorFilter(colorMatrix),
+            blur,
+        )
+        return vibrantBlur.asComposeRenderEffect().also {
+            cachedRadiusPx = radiusPx
+            cachedEffect = it
+        }
+    }
+}
+
+private class ProgressiveBlurBandCache {
+    var cachedHeight: Int = -1
+    var cachedRadiusPx: Float = Float.NaN
+    var cachedDirection: Float = Float.NaN
+    var cachedEffect: RenderEffect? = null
+}
+
 /**
  * Paints a frosted floating capsule/card sampling [backdropState] at reduced resolution on API 31+
  * with saturation vibrancy and a directional top highlight, or a clean tinted surface fallback.
@@ -171,6 +227,7 @@ fun Modifier.liquidGlassSurface(
         backdropState != null
     ) {
         val blurLayer = rememberGraphicsLayer()
+        val effectCache = remember { VibrantBlurEffectCache() }
         var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
         base
             .onGloballyPositioned { coordinates ->
@@ -179,6 +236,7 @@ fun Modifier.liquidGlassSurface(
             .drawBehind {
                 val drawn = drawVibrantBlurredBackdrop(
                     blurLayer = blurLayer,
+                    effectCache = effectCache,
                     backdropState = backdropState,
                     targetOffsetInRoot = targetOffsetInRoot,
                     blurRadiusPx = blurRadius.toPx(),
@@ -259,6 +317,7 @@ fun Modifier.liquidGlassBarSurface(
         backdropState != null
     ) {
         val blurLayer = rememberGraphicsLayer()
+        val effectCache = remember { VibrantBlurEffectCache() }
         val maskPaint = remember(progressiveDirection) { if (progressiveDirection != null) Paint() else null }
         var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
         this
@@ -268,6 +327,7 @@ fun Modifier.liquidGlassBarSurface(
             .drawBehind {
                 val drawn = drawVibrantBlurredBackdrop(
                     blurLayer = blurLayer,
+                    effectCache = effectCache,
                     backdropState = backdropState,
                     targetOffsetInRoot = targetOffsetInRoot,
                     blurRadiusPx = blurRadius.toPx(),
@@ -302,10 +362,10 @@ fun Modifier.liquidGlassBarSurface(
 }
 
 /**
- * Non-interactive pure variable-radius progressive blur strip (no opaque tint wash over live blur).
- * - API 33+: separable 2-pass 11-tap AGSL Gaussian blur ramping from 0dp to [blurRadius] via [smootherStep]
- *   plus a 16-stop `BlendMode.DstIn` soft handoff across the entering 35%.
- * - API 31–32: 3 stepped downscaled blur bands (`8dp`, `16dp`, `24dp`) feathered with [smootherStep].
+ * Non-interactive pure hardware-Gaussian progressive blur strip (no opaque tint wash over live blur).
+ * - API 33+: 3 native Skia Gaussian blur bands (full-res entering band + 0.5x mid/edge bands) masked with
+ *   a premultiplied-alpha AGSL smootherstep shader chained directly on each band's RenderEffect.
+ * - API 31–32: 3 cached native Skia Gaussian blur bands feathered via `BlendMode.DstIn`.
  * - API < 31: 16-stop [smootherStep] gradient in [fadeBaseColor] (0% -> 88% alpha).
  */
 @Composable
@@ -390,15 +450,20 @@ internal fun ProgressiveEdgeBlurHost(
     val fallbackGradientBrush = remember(direction, fadeBaseColor) {
         buildSmootherStepScrimBrush(direction, fadeBaseColor, maxAlpha = 0.88f)
     }
-    val edgeFeatherMask = remember(direction) {
-        buildSoftEdgeFeatherMask(direction, featherFraction = 0.35f)
-    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveSource) {
-        val blurLayer = rememberGraphicsLayer()
-        val maskPaint = remember { Paint() }
-        val hShader = remember { RuntimeShader(PROGRESSIVE_BLUR_H_AGSL) }
-        val vShader = remember { RuntimeShader(PROGRESSIVE_BLUR_V_AGSL) }
+        val bandLayer0 = rememberGraphicsLayer()
+        val bandLayer1 = rememberGraphicsLayer()
+        val bandLayer2 = rememberGraphicsLayer()
+        val bandLayers = remember(bandLayer0, bandLayer1, bandLayer2) {
+            listOf(bandLayer0, bandLayer1, bandLayer2)
+        }
+        val bandShaders = remember {
+            List(ProgressiveBlurBands.size) { RuntimeShader(PROGRESSIVE_MASK_AGSL) }
+        }
+        val bandCaches = remember {
+            List(ProgressiveBlurBands.size) { ProgressiveBlurBandCache() }
+        }
         var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
         Box(
             modifier = modifier
@@ -406,15 +471,13 @@ internal fun ProgressiveEdgeBlurHost(
                     targetOffsetInRoot = coordinates.positionInRoot()
                 }
                 .drawBehind {
-                    val drew = drawAgslProgressiveBlur(
-                        blurLayer = blurLayer,
-                        hShader = hShader,
-                        vShader = vShader,
+                    val drew = drawAgslMaskedGaussianBands(
+                        layers = bandLayers,
+                        shaders = bandShaders,
+                        caches = bandCaches,
                         direction = direction,
-                        maxBlurRadiusPx = blurRadius.toPx(),
+                        maxBlurRadius = blurRadius,
                         fadeBaseColor = fadeBaseColor,
-                        edgeFeatherMask = edgeFeatherMask,
-                        maskPaint = maskPaint,
                         targetOffsetInRoot = targetOffsetInRoot,
                         recordSource = recordSource,
                     )
@@ -424,12 +487,21 @@ internal fun ProgressiveEdgeBlurHost(
                 },
         )
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasLiveSource) {
-        val lightLayer = rememberGraphicsLayer()
-        val midLayer = rememberGraphicsLayer()
-        val strongLayer = rememberGraphicsLayer()
+        val bandLayer0 = rememberGraphicsLayer()
+        val bandLayer1 = rememberGraphicsLayer()
+        val bandLayer2 = rememberGraphicsLayer()
+        val bandLayers = remember(bandLayer0, bandLayer1, bandLayer2) {
+            listOf(bandLayer0, bandLayer1, bandLayer2)
+        }
+        val bandCaches = remember {
+            List(ProgressiveBlurBands.size) { ProgressiveBlurBandCache() }
+        }
+        val bandMasks = remember(direction) {
+            ProgressiveBlurBands.map { band ->
+                buildBandMask(direction, startAt = band.startAt, feather = band.endAt - band.startAt)
+            }
+        }
         val maskPaint = remember { Paint() }
-        val midBandMask = remember(direction) { buildBandMask(direction, startAt = 0.25f, feather = 0.25f) }
-        val strongBandMask = remember(direction) { buildBandMask(direction, startAt = 0.55f, feather = 0.25f) }
         var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
         Box(
             modifier = modifier
@@ -438,13 +510,11 @@ internal fun ProgressiveEdgeBlurHost(
                 }
                 .drawBehind {
                     val drew = drawSteppedProgressiveBlur(
-                        lightLayer = lightLayer,
-                        midLayer = midLayer,
-                        strongLayer = strongLayer,
-                        lightMask = edgeFeatherMask,
-                        midMask = midBandMask,
-                        strongMask = strongBandMask,
+                        layers = bandLayers,
+                        caches = bandCaches,
+                        masks = bandMasks,
                         maskPaint = maskPaint,
+                        maxBlurRadius = blurRadius,
                         fadeBaseColor = fadeBaseColor,
                         targetOffsetInRoot = targetOffsetInRoot,
                         recordSource = recordSource,
@@ -481,27 +551,6 @@ private fun buildSmootherStepScrimBrush(
     return Brush.verticalGradient(colorStops = stops)
 }
 
-private fun buildSoftEdgeFeatherMask(
-    direction: ProgressiveBlurDirection,
-    featherFraction: Float,
-): Brush {
-    val fraction = featherFraction.coerceIn(0.05f, 1f)
-    val stops = Array(PROGRESSIVE_STOPS + 1) { index ->
-        val u = index / PROGRESSIVE_STOPS.toFloat()
-        when (direction) {
-            ProgressiveBlurDirection.BottomToTop -> {
-                val at = u * fraction
-                at to Color.Black.copy(alpha = smootherStep(u))
-            }
-            ProgressiveBlurDirection.TopToBottom -> {
-                val at = (1f - fraction) + u * fraction
-                at to Color.Black.copy(alpha = 1f - smootherStep(u))
-            }
-        }
-    }
-    return Brush.verticalGradient(colorStops = stops)
-}
-
 private fun buildBandMask(
     direction: ProgressiveBlurDirection,
     startAt: Float,
@@ -526,106 +575,151 @@ private fun buildBandMask(
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun DrawScope.drawAgslProgressiveBlur(
-    blurLayer: GraphicsLayer,
-    hShader: RuntimeShader,
-    vShader: RuntimeShader,
+private fun DrawScope.drawAgslMaskedGaussianBands(
+    layers: List<GraphicsLayer>,
+    shaders: List<RuntimeShader>,
+    caches: List<ProgressiveBlurBandCache>,
     direction: ProgressiveBlurDirection,
-    maxBlurRadiusPx: Float,
+    maxBlurRadius: Dp,
     fadeBaseColor: Color,
-    edgeFeatherMask: Brush,
-    maskPaint: Paint,
     targetOffsetInRoot: Offset,
     recordSource: DrawScope.(Offset) -> Boolean,
 ): Boolean {
-    val downscale = AliaGlassTokens.DOWNSCALE
-    val scaledMaxBlur = maxBlurRadiusPx * downscale
-    if (size.width < 1f || size.height < 1f || scaledMaxBlur <= 0.25f) return false
+    if (size.width < 1f || size.height < 1f) return false
+    val bandRadii = resolveProgressiveBlurBandRadiiDp(maxBlurRadius)
+    val directionFlag = if (direction == ProgressiveBlurDirection.BottomToTop) 1f else 0f
 
-    val scaledSize = IntSize(
-        width = (size.width * downscale).roundToInt().coerceAtLeast(1),
-        height = (size.height * downscale).roundToInt().coerceAtLeast(1),
-    )
-    var recorded = false
-    blurLayer.record(size = scaledSize) {
-        drawRect(color = fadeBaseColor)
-        scale(scaleX = downscale, scaleY = downscale, pivot = Offset.Zero) {
-            recorded = recordSource(targetOffsetInRoot)
+    var drewAny = false
+    for (index in ProgressiveBlurBands.indices) {
+        val band = ProgressiveBlurBands[index]
+        val layer = layers[index]
+        val shader = shaders[index]
+        val cache = caches[index]
+        val scaledRadiusPx = bandRadii[index].toPx() * band.scale
+        if (scaledRadiusPx <= 0.5f) continue
+
+        val scaledSize = IntSize(
+            width = (size.width * band.scale).roundToInt().coerceAtLeast(1),
+            height = (size.height * band.scale).roundToInt().coerceAtLeast(1),
+        )
+        var recorded = false
+        layer.record(size = scaledSize) {
+            drawRect(color = fadeBaseColor)
+            if (band.scale < 1f) {
+                scale(scaleX = band.scale, scaleY = band.scale, pivot = Offset.Zero) {
+                    recorded = recordSource(targetOffsetInRoot)
+                }
+            } else {
+                recorded = recordSource(targetOffsetInRoot)
+            }
+        }
+        if (!recorded) return false
+        drewAny = true
+
+        val needsEffect = cache.cachedEffect == null ||
+            cache.cachedHeight != scaledSize.height ||
+            abs(cache.cachedRadiusPx - scaledRadiusPx) > 0.05f ||
+            cache.cachedDirection != directionFlag
+
+        if (needsEffect) {
+            shader.setFloatUniform("height", scaledSize.height.toFloat())
+            shader.setFloatUniform("direction", directionFlag)
+            shader.setFloatUniform("startAt", band.startAt)
+            shader.setFloatUniform("endAt", band.endAt)
+            val blurEffect = AndroidRenderEffect.createBlurEffect(
+                scaledRadiusPx,
+                scaledRadiusPx,
+                Shader.TileMode.CLAMP,
+            )
+            val maskEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
+            val chained = AndroidRenderEffect.createChainEffect(maskEffect, blurEffect).asComposeRenderEffect()
+            layer.renderEffect = chained
+            cache.cachedHeight = scaledSize.height
+            cache.cachedRadiusPx = scaledRadiusPx
+            cache.cachedDirection = directionFlag
+            cache.cachedEffect = chained
+        }
+
+        if (band.scale < 1f) {
+            scale(
+                scaleX = size.width / scaledSize.width.toFloat(),
+                scaleY = size.height / scaledSize.height.toFloat(),
+                pivot = Offset.Zero,
+            ) {
+                drawLayer(layer)
+            }
+        } else {
+            drawLayer(layer)
         }
     }
-    if (!recorded) return false
-
-    val directionFlag = if (direction == ProgressiveBlurDirection.BottomToTop) 1f else 0f
-    val widthF = scaledSize.width.toFloat()
-    val heightF = scaledSize.height.toFloat()
-    hShader.setFloatUniform("size", widthF, heightF)
-    hShader.setFloatUniform("maxRadius", scaledMaxBlur)
-    hShader.setFloatUniform("direction", directionFlag)
-    vShader.setFloatUniform("size", widthF, heightF)
-    vShader.setFloatUniform("maxRadius", scaledMaxBlur)
-    vShader.setFloatUniform("direction", directionFlag)
-
-    val hEffect = AndroidRenderEffect.createRuntimeShaderEffect(hShader, "content")
-    val vEffect = AndroidRenderEffect.createRuntimeShaderEffect(vShader, "content")
-    blurLayer.renderEffect = AndroidRenderEffect.createChainEffect(vEffect, hEffect).asComposeRenderEffect()
-
-    val canvas = drawContext.canvas
-    canvas.saveLayer(Rect(Offset.Zero, size), maskPaint)
-    scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
-        drawLayer(blurLayer)
-    }
-    drawRect(brush = edgeFeatherMask, blendMode = BlendMode.DstIn)
-    canvas.restore()
-    return true
+    return drewAny
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
 private fun DrawScope.drawSteppedProgressiveBlur(
-    lightLayer: GraphicsLayer,
-    midLayer: GraphicsLayer,
-    strongLayer: GraphicsLayer,
-    lightMask: Brush,
-    midMask: Brush,
-    strongMask: Brush,
+    layers: List<GraphicsLayer>,
+    caches: List<ProgressiveBlurBandCache>,
+    masks: List<Brush>,
     maskPaint: Paint,
+    maxBlurRadius: Dp,
     fadeBaseColor: Color,
     targetOffsetInRoot: Offset,
     recordSource: DrawScope.(Offset) -> Boolean,
 ): Boolean {
-    val downscale = AliaGlassTokens.DOWNSCALE
     if (size.width < 1f || size.height < 1f) return false
-
-    val scaledSize = IntSize(
-        width = (size.width * downscale).roundToInt().coerceAtLeast(1),
-        height = (size.height * downscale).roundToInt().coerceAtLeast(1),
-    )
-    val layers = arrayOf(
-        Triple(lightLayer, 8.dp.toPx() * downscale, lightMask),
-        Triple(midLayer, 16.dp.toPx() * downscale, midMask),
-        Triple(strongLayer, 24.dp.toPx() * downscale, strongMask),
-    )
+    val bandRadii = resolveProgressiveBlurBandRadiiDp(maxBlurRadius)
 
     var recordedAny = false
-    for ((layer, radiusPx, mask) in layers) {
-        if (radiusPx <= 0.5f) continue
+    for (index in ProgressiveBlurBands.indices) {
+        val band = ProgressiveBlurBands[index]
+        val layer = layers[index]
+        val cache = caches[index]
+        val mask = masks[index]
+        val scaledRadiusPx = bandRadii[index].toPx() * band.scale
+        if (scaledRadiusPx <= 0.5f) continue
+
+        val scaledSize = IntSize(
+            width = (size.width * band.scale).roundToInt().coerceAtLeast(1),
+            height = (size.height * band.scale).roundToInt().coerceAtLeast(1),
+        )
         var recorded = false
         layer.record(size = scaledSize) {
             drawRect(color = fadeBaseColor)
-            scale(scaleX = downscale, scaleY = downscale, pivot = Offset.Zero) {
+            if (band.scale < 1f) {
+                scale(scaleX = band.scale, scaleY = band.scale, pivot = Offset.Zero) {
+                    recorded = recordSource(targetOffsetInRoot)
+                }
+            } else {
                 recorded = recordSource(targetOffsetInRoot)
             }
         }
         if (!recorded) return false
         recordedAny = true
-        layer.renderEffect = AndroidRenderEffect.createBlurEffect(
-            radiusPx,
-            radiusPx,
-            Shader.TileMode.CLAMP,
-        ).asComposeRenderEffect()
+
+        val needsEffect = cache.cachedEffect == null ||
+            abs(cache.cachedRadiusPx - scaledRadiusPx) > 0.05f
+        if (needsEffect) {
+            val blurEffect = AndroidRenderEffect.createBlurEffect(
+                scaledRadiusPx,
+                scaledRadiusPx,
+                Shader.TileMode.CLAMP,
+            ).asComposeRenderEffect()
+            layer.renderEffect = blurEffect
+            cache.cachedRadiusPx = scaledRadiusPx
+            cache.cachedEffect = blurEffect
+        }
 
         val canvas = drawContext.canvas
         canvas.saveLayer(Rect(Offset.Zero, size), maskPaint)
-        scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
+        if (band.scale < 1f) {
+            scale(
+                scaleX = size.width / scaledSize.width.toFloat(),
+                scaleY = size.height / scaledSize.height.toFloat(),
+                pivot = Offset.Zero,
+            ) {
+                drawLayer(layer)
+            }
+        } else {
             drawLayer(layer)
         }
         drawRect(brush = mask, blendMode = BlendMode.DstIn)
@@ -634,67 +728,18 @@ private fun DrawScope.drawSteppedProgressiveBlur(
     return recordedAny
 }
 
-private const val PROGRESSIVE_BLUR_H_AGSL = """
+private const val PROGRESSIVE_MASK_AGSL = """
 uniform shader content;
-uniform float2 size;
-uniform float maxRadius;
+uniform float height;
 uniform float direction;
-
-float smootherStep(float t) {
-    float x = clamp(t, 0.0, 1.0);
-    return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
-}
+uniform float startAt;
+uniform float endAt;
 
 half4 main(float2 coord) {
-    float progress = mix(1.0 - coord.y / max(size.y, 1.0), coord.y / max(size.y, 1.0), direction);
-    float radius = maxRadius * smootherStep(progress);
-    if (radius < 0.25) {
-        return content.eval(coord);
-    }
-    float stepPx = radius / 5.0;
-    float maxX = max(size.x - 0.5, 0.5);
-    half4 sum = half4(0.0);
-    float total = 0.0;
-    for (int i = -5; i <= 5; i++) {
-        float fi = float(i);
-        float w = exp(-0.18 * fi * fi);
-        float x = clamp(coord.x + fi * stepPx, 0.5, maxX);
-        sum += content.eval(float2(x, coord.y)) * w;
-        total += w;
-    }
-    return sum / total;
-}
-"""
-
-private const val PROGRESSIVE_BLUR_V_AGSL = """
-uniform shader content;
-uniform float2 size;
-uniform float maxRadius;
-uniform float direction;
-
-float smootherStep(float t) {
-    float x = clamp(t, 0.0, 1.0);
-    return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
-}
-
-half4 main(float2 coord) {
-    float progress = mix(1.0 - coord.y / max(size.y, 1.0), coord.y / max(size.y, 1.0), direction);
-    float radius = maxRadius * smootherStep(progress);
-    if (radius < 0.25) {
-        return content.eval(coord);
-    }
-    float stepPx = radius / 5.0;
-    float maxY = max(size.y - 0.5, 0.5);
-    half4 sum = half4(0.0);
-    float total = 0.0;
-    for (int i = -5; i <= 5; i++) {
-        float fi = float(i);
-        float w = exp(-0.18 * fi * fi);
-        float y = clamp(coord.y + fi * stepPx, 0.5, maxY);
-        sum += content.eval(float2(coord.x, y)) * w;
-        total += w;
-    }
-    return sum / total;
+    float u = mix(1.0 - coord.y / max(height, 1.0), coord.y / max(height, 1.0), direction);
+    float t = clamp((u - startAt) / max(endAt - startAt, 0.001), 0.0, 1.0);
+    float a = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    return content.eval(coord) * a;
 }
 """
 
@@ -753,6 +798,7 @@ private fun setWindowBlurBehind(
 @RequiresApi(Build.VERSION_CODES.S)
 private fun DrawScope.drawVibrantBlurredBackdrop(
     blurLayer: GraphicsLayer,
+    effectCache: VibrantBlurEffectCache,
     backdropState: LiquidGlassBackdropState,
     targetOffsetInRoot: Offset,
     blurRadiusPx: Float,
@@ -776,7 +822,7 @@ private fun DrawScope.drawVibrantBlurredBackdrop(
         width = (size.width * downscale).roundToInt().coerceAtLeast(1),
         height = (size.height * downscale).roundToInt().coerceAtLeast(1),
     )
-    blurLayer.renderEffect = createVibrantBlurRenderEffect(
+    blurLayer.renderEffect = effectCache.getOrCreate(
         radiusPx = scaledBlurPx,
         saturation = AliaGlassTokens.VIBRANCY_SATURATION,
     )
@@ -789,37 +835,20 @@ private fun DrawScope.drawVibrantBlurredBackdrop(
         }
     }
 
+    val inverseScaleX = size.width / scaledSize.width.toFloat()
+    val inverseScaleY = size.height / scaledSize.height.toFloat()
     if (progressiveMask != null && maskPaint != null) {
         val canvas = drawContext.canvas
         canvas.saveLayer(Rect(Offset.Zero, size), maskPaint)
-        scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
+        scale(scaleX = inverseScaleX, scaleY = inverseScaleY, pivot = Offset.Zero) {
             drawLayer(blurLayer)
         }
         drawRect(brush = progressiveMask, blendMode = BlendMode.DstIn)
         canvas.restore()
     } else {
-        scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
+        scale(scaleX = inverseScaleX, scaleY = inverseScaleY, pivot = Offset.Zero) {
             drawLayer(blurLayer)
         }
     }
     return true
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun createVibrantBlurRenderEffect(
-    radiusPx: Float,
-    saturation: Float,
-): RenderEffect? {
-    if (radiusPx <= 0.5f) return null
-    val blur = AndroidRenderEffect.createBlurEffect(
-        radiusPx,
-        radiusPx,
-        Shader.TileMode.CLAMP,
-    )
-    val colorMatrix = ColorMatrix().apply { setSaturation(saturation) }
-    val vibrantBlur = AndroidRenderEffect.createColorFilterEffect(
-        ColorMatrixColorFilter(colorMatrix),
-        blur,
-    )
-    return vibrantBlur.asComposeRenderEffect()
 }

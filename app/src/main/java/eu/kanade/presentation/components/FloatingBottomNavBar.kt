@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -32,16 +33,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -62,7 +64,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.backdrop.Backdrop
+import tachiyomi.presentation.core.components.backdrop.BackdropEffectScope
 import tachiyomi.presentation.core.components.backdrop.backdrops.layerBackdrop
 import tachiyomi.presentation.core.components.backdrop.backdrops.rememberCombinedBackdrop
 import tachiyomi.presentation.core.components.backdrop.backdrops.rememberLayerBackdrop
@@ -70,7 +74,6 @@ import tachiyomi.presentation.core.components.backdrop.drawBackdrop
 import tachiyomi.presentation.core.components.backdrop.effects.lens
 import tachiyomi.presentation.core.components.backdrop.highlight.Highlight
 import tachiyomi.presentation.core.components.backdrop.isRuntimeShaderSupported
-import tachiyomi.presentation.core.components.backdrop.shadow.InnerShadow
 import tachiyomi.presentation.core.components.backdrop.shadow.Shadow
 import tachiyomi.presentation.core.components.material.aliaLiquidGlass
 import tachiyomi.presentation.core.theme.AliaGlassTokens
@@ -109,7 +112,8 @@ internal fun resolveDraggedTabIndex(
 
 /**
  * Floating capsule bottom navigation dock backed by real AGSL liquid glass refraction
- * (API 33+), blur (API 31-32), and a lifted refractive selection pill during tab travel or scrubbing.
+ * (API 33+), blur (API 31-32), and a persistently mounted refractive selection pill driven
+ * strictly in the graphicsLayer phase during tab travel or scrubbing.
  */
 @Composable
 fun FloatingBottomNavBar(
@@ -127,6 +131,7 @@ fun FloatingBottomNavBar(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val fallbackColor = AliaGlassTokens.fallbackSurfaceColor(isLightSurface)
@@ -142,49 +147,45 @@ fun FloatingBottomNavBar(
     val safeInsets = WindowInsets.navigationBars.union(WindowInsets(bottom = GESTURE_BAR_FLOOR))
     val gapPx = with(density) { TAB_GAP.toPx() }
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var isDragging by remember { mutableStateOf(false) }
-    var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
-    var dragStartIndex by remember { mutableIntStateOf(selectedIndex) }
 
     val tabWidthPx = calculateTabWidthPx(rowSize.width, tabs.size, gapPx)
     val tabStepPx = calculateTabStepPx(rowSize.width, tabs.size, gapPx)
+    val maxOffsetPx = (tabs.lastIndex * tabStepPx).coerceAtLeast(0f)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentTabStepPx by rememberUpdatedState(tabStepPx)
     val currentTabCount by rememberUpdatedState(tabs.size)
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
     val currentIsRtl by rememberUpdatedState(isRtl)
+    val currentReduceMotion by rememberUpdatedState(reduceMotion)
 
-    val targetOffsetPx = if (tabStepPx > 0f) {
-        (selectedIndex * tabStepPx + dragOffsetPx).coerceIn(0f, tabs.lastIndex * tabStepPx)
-    } else {
-        0f
-    }
-    val animatedOffsetPx by animateFloatAsState(
-        targetValue = targetOffsetPx,
-        animationSpec = indicatorSpec,
-        label = "floatingDockIndicatorOffset",
-    )
-    val lag = if (!reduceMotion && tabStepPx > 0f) {
-        (abs(targetOffsetPx - animatedOffsetPx) / tabStepPx).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val isInteracting = isDragging || (!reduceMotion && lag > 0.04f)
-    val liftProgress by animateFloatAsState(
-        targetValue = if (isInteracting && !reduceMotion) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else LiftSpring,
-        label = "floatingDockLiftProgress",
-    )
+    // Kept in Animatables read only inside graphicsLayer/draw lambdas to avoid per-frame recomposition.
+    val offsetAnim = remember { Animatable(0f) }
+    val liftAnim = remember { Animatable(0f) }
+    val isDraggingRef = remember { mutableStateOf(false) }
+    val hasInitializedOffset = remember { mutableStateOf(false) }
 
     val barGlassBackdrop = rememberLayerBackdrop()
     val tabsBackdrop = rememberLayerBackdrop()
     val useRefractivePill = glassBlurEnabled && isRuntimeShaderSupported() && backdrop != null && !reduceMotion
+    val dockExportEnabled = remember(liftAnim) { { liftAnim.value > LIFT_VISIBILITY_THRESHOLD } }
 
-    LaunchedEffect(selectedIndex) {
-        dragOffsetPx = 0f
-        lastHapticIndex = selectedIndex
-        dragStartIndex = selectedIndex
+    LaunchedEffect(selectedIndex, tabStepPx, reduceMotion) {
+        if (tabStepPx <= 0f) return@LaunchedEffect
+        val target = (selectedIndex * tabStepPx).coerceIn(0f, maxOffsetPx)
+        if (!hasInitializedOffset.value || reduceMotion) {
+            offsetAnim.snapTo(target)
+            liftAnim.snapTo(0f)
+            hasInitializedOffset.value = true
+            return@LaunchedEffect
+        }
+        val shouldLift = abs(offsetAnim.value - target) > 2f
+        if (shouldLift) {
+            launch { liftAnim.animateTo(1f, LiftSpring) }
+        }
+        offsetAnim.animateTo(target, IndicatorSpring)
+        if (!isDraggingRef.value) {
+            liftAnim.animateTo(0f, LiftSpring)
+        }
     }
 
     Box(
@@ -210,46 +211,80 @@ fun FloatingBottomNavBar(
                         isLightSurface = isLightSurface,
                         fallbackColor = fallbackColor,
                         exportedBackdrop = if (useRefractivePill) barGlassBackdrop else null,
+                        exportEnabled = dockExportEnabled,
                     )
                     .padding(DOCK_INNER_PADDING)
                     .pointerInput(Unit) {
+                        var dragStartIndex = 0
+                        var dragAccumulated = 0f
+                        var lastHapticIndex = 0
                         detectHorizontalDragGestures(
                             onDragStart = {
-                                isDragging = true
+                                isDraggingRef.value = true
                                 dragStartIndex = currentSelectedIndex
-                                dragOffsetPx = 0f
+                                dragAccumulated = 0f
                                 lastHapticIndex = currentSelectedIndex
+                                if (!currentReduceMotion) {
+                                    scope.launch { liftAnim.animateTo(1f, LiftSpring) }
+                                }
                             },
                             onDragCancel = {
-                                isDragging = false
-                                dragOffsetPx = 0f
-                                lastHapticIndex = currentSelectedIndex
+                                isDraggingRef.value = false
+                                val step = currentTabStepPx
+                                val settleTarget = (currentSelectedIndex * step)
+                                    .coerceIn(0f, (currentTabCount - 1) * step)
+                                scope.launch {
+                                    if (currentReduceMotion) {
+                                        offsetAnim.snapTo(settleTarget)
+                                        liftAnim.snapTo(0f)
+                                    } else {
+                                        launch { offsetAnim.animateTo(settleTarget, IndicatorSpring) }
+                                        liftAnim.animateTo(0f, LiftSpring)
+                                    }
+                                }
                             },
                             onDragEnd = {
-                                isDragging = false
+                                isDraggingRef.value = false
+                                val step = currentTabStepPx
                                 val resolved = resolveDraggedTabIndex(
                                     startIndex = dragStartIndex,
-                                    dragOffsetPx = dragOffsetPx,
-                                    tabStepPx = currentTabStepPx,
+                                    dragOffsetPx = dragAccumulated,
+                                    tabStepPx = step,
                                     tabCount = currentTabCount,
                                 )
-                                dragOffsetPx = 0f
+                                dragAccumulated = 0f
                                 if (resolved != currentSelectedIndex) {
                                     currentOnTabSelected(resolved)
+                                } else {
+                                    val settleTarget = (resolved * step)
+                                        .coerceIn(0f, (currentTabCount - 1) * step)
+                                    scope.launch {
+                                        if (currentReduceMotion) {
+                                            offsetAnim.snapTo(settleTarget)
+                                            liftAnim.snapTo(0f)
+                                        } else {
+                                            launch { offsetAnim.animateTo(settleTarget, IndicatorSpring) }
+                                            liftAnim.animateTo(0f, LiftSpring)
+                                        }
+                                    }
                                 }
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
+                                val step = currentTabStepPx
+                                if (step <= 0f) return@detectHorizontalDragGestures
                                 val logicalDelta = if (currentIsRtl) -dragAmount else dragAmount
-                                val clamped = (dragOffsetPx + logicalDelta).coerceIn(
-                                    (0 - dragStartIndex) * currentTabStepPx,
-                                    (currentTabCount - 1 - dragStartIndex) * currentTabStepPx,
+                                dragAccumulated = (dragAccumulated + logicalDelta).coerceIn(
+                                    (0 - dragStartIndex) * step,
+                                    (currentTabCount - 1 - dragStartIndex) * step,
                                 )
-                                dragOffsetPx = clamped
+                                val newOffset = (dragStartIndex * step + dragAccumulated)
+                                    .coerceIn(0f, (currentTabCount - 1) * step)
+                                scope.launch { offsetAnim.snapTo(newOffset) }
                                 val hovered = resolveDraggedTabIndex(
                                     startIndex = dragStartIndex,
-                                    dragOffsetPx = clamped,
-                                    tabStepPx = currentTabStepPx,
+                                    dragOffsetPx = dragAccumulated,
+                                    tabStepPx = step,
                                     tabCount = currentTabCount,
                                 )
                                 if (hovered != lastHapticIndex) {
@@ -267,13 +302,21 @@ fun FloatingBottomNavBar(
                             .height(with(density) { rowSize.height.toDp() })
                             .graphicsLayer {
                                 val direction = if (isRtl) -1f else 1f
-                                translationX = direction * animatedOffsetPx.coerceIn(
-                                    0f,
-                                    (tabs.lastIndex * tabStepPx).coerceAtLeast(0f),
-                                )
-                                scaleX = 1f + STRETCH_FACTOR * lag
-                                scaleY = 1f - STRETCH_FACTOR * SQUASH_RATIO * lag
-                                alpha = if (useRefractivePill) (1f - liftProgress).coerceIn(0f, 1f) else 1f
+                                val currentOffset = offsetAnim.value.coerceIn(0f, maxOffsetPx)
+                                val velocityLag = if (!reduceMotion && tabStepPx > 0f) {
+                                    (abs(offsetAnim.velocity) / (tabStepPx * VELOCITY_LAG_DIVISOR))
+                                        .coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                translationX = direction * currentOffset
+                                scaleX = 1f + STRETCH_FACTOR * velocityLag
+                                scaleY = 1f - STRETCH_FACTOR * SQUASH_RATIO * velocityLag
+                                alpha = if (useRefractivePill) {
+                                    (1f - liftAnim.value).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
                             }
                             .background(color = indicatorColor, shape = pillShape),
                     )
@@ -359,8 +402,60 @@ fun FloatingBottomNavBar(
                 }
             }
 
-            if (useRefractivePill && liftProgress > 0.01f && tabWidthPx > 0f && rowSize.height > 0) {
-                val pillBackdrop = rememberCombinedBackdrop(backdrop, barGlassBackdrop, tabsBackdrop)
+            if (useRefractivePill && tabWidthPx > 0f && rowSize.height > 0) {
+                // Keep mounted so GraphicsLayers and AGSL shaders stay warm across interactions.
+                val pillBackdrop = rememberCombinedBackdrop(barGlassBackdrop, tabsBackdrop)
+                val pillShapeProvider = remember(pillShape) { { pillShape } }
+                val pillEffects: BackdropEffectScope.() -> Unit = remember {
+                    {
+                        lens(
+                            refractionHeight = LENS_HEIGHT.toPx(),
+                            refractionAmount = LENS_AMOUNT.toPx(),
+                            chromaticAberration = true,
+                        )
+                    }
+                }
+                val pillHighlight = remember { { Highlight.Default } }
+                val pillShadow = remember {
+                    {
+                        Shadow(
+                            radius = 12.dp,
+                            offset = DpOffset(0.dp, 2.dp),
+                            color = Color.Black.copy(alpha = 0.28f),
+                        )
+                    }
+                }
+                val pillSurface: DrawScope.() -> Unit = remember {
+                    { drawRect(color = Color.White.copy(alpha = 0.05f)) }
+                }
+                val pillEnabled = remember(liftAnim) { { liftAnim.value > LIFT_VISIBILITY_THRESHOLD } }
+                val pillLayerBlock: GraphicsLayerScope.() -> Unit = remember(
+                    offsetAnim,
+                    liftAnim,
+                    maxOffsetPx,
+                    tabStepPx,
+                    isRtl,
+                ) {
+                    {
+                        val lift = liftAnim.value
+                        alpha = lift.coerceIn(0f, 1f)
+                        if (lift > LIFT_VISIBILITY_THRESHOLD) {
+                            val direction = if (isRtl) -1f else 1f
+                            val currentOffset = offsetAnim.value.coerceIn(0f, maxOffsetPx)
+                            val velocityLag = if (tabStepPx > 0f) {
+                                (abs(offsetAnim.velocity) / (tabStepPx * VELOCITY_LAG_DIVISOR))
+                                    .coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            translationX = direction * currentOffset
+                            val liftScale = lerp(1f, LIFT_INFLATION, lift)
+                            scaleX = liftScale * (1f + STRETCH_FACTOR * velocityLag)
+                            scaleY = liftScale * (1f - STRETCH_FACTOR * SQUASH_RATIO * velocityLag)
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .padding(DOCK_INNER_PADDING)
@@ -368,41 +463,14 @@ fun FloatingBottomNavBar(
                         .height(with(density) { rowSize.height.toDp() })
                         .drawBackdrop(
                             backdrop = pillBackdrop,
-                            shape = { pillShape },
-                            effects = {
-                                lens(
-                                    refractionHeight = LENS_HEIGHT.toPx() * liftProgress,
-                                    refractionAmount = LENS_AMOUNT.toPx() * liftProgress,
-                                    chromaticAberration = true,
-                                )
-                            },
-                            highlight = { Highlight.Default.copy(alpha = liftProgress) },
-                            shadow = {
-                                Shadow(
-                                    radius = 12.dp,
-                                    offset = DpOffset(0.dp, 2.dp),
-                                    color = Color.Black.copy(alpha = 0.30f * liftProgress),
-                                )
-                            },
-                            innerShadow = {
-                                InnerShadow(
-                                    radius = 8.dp * liftProgress,
-                                    alpha = liftProgress,
-                                )
-                            },
-                            layerBlock = {
-                                val direction = if (isRtl) -1f else 1f
-                                translationX = direction * animatedOffsetPx.coerceIn(
-                                    0f,
-                                    (tabs.lastIndex * tabStepPx).coerceAtLeast(0f),
-                                )
-                                val liftScale = lerp(1f, LIFT_INFLATION, liftProgress)
-                                scaleX = liftScale * (1f + STRETCH_FACTOR * lag)
-                                scaleY = liftScale * (1f - STRETCH_FACTOR * SQUASH_RATIO * lag)
-                            },
-                            onDrawSurface = {
-                                drawRect(color = Color.White.copy(alpha = 0.04f * liftProgress))
-                            },
+                            shape = pillShapeProvider,
+                            effects = pillEffects,
+                            highlight = pillHighlight,
+                            shadow = pillShadow,
+                            innerShadow = null,
+                            layerBlock = pillLayerBlock,
+                            onDrawSurface = pillSurface,
+                            enabled = pillEnabled,
                         ),
                 )
             }
@@ -415,6 +483,8 @@ private val LiftSpring = spring<Float>(dampingRatio = 0.75f, stiffness = 360f)
 private val LENS_HEIGHT = 10.dp
 private val LENS_AMOUNT = 14.dp
 private const val LIFT_INFLATION = 1.12f
+private const val LIFT_VISIBILITY_THRESHOLD = 0.005f
+private const val VELOCITY_LAG_DIVISOR = 10f
 private val GESTURE_BAR_FLOOR = 15.dp
 private val DOCK_HORIZONTAL_MARGIN = 16.dp
 private val DOCK_BOTTOM_LIFT = 6.dp

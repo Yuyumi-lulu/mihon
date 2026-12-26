@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
 import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
+import tachiyomi.presentation.core.components.material.resolveProgressiveBlurBandRadiiDp
 import tachiyomi.presentation.core.components.material.resolveTopProgressiveBlurHeightDp
 import tachiyomi.presentation.core.components.material.smootherStep
 
@@ -83,5 +84,18 @@ class FloatingNavBarTest {
             64.dp,
             resolveTopProgressiveBlurHeightDp(topBarHeightDp = 64.dp, statusBarTopDp = 24.dp, featherDp = (-8).dp),
         )
+    }
+
+    @Test
+    fun progressiveBlurBandRadiiAreOrderedAndClamped() {
+        val bands = resolveProgressiveBlurBandRadiiDp(24.dp)
+        assertEquals(3, bands.size)
+        assertTrue(bands[0] > 0.dp)
+        assertTrue(bands[0] < bands[1])
+        assertTrue(bands[1] < bands[2])
+        assertEquals(24.dp, bands[2])
+
+        assertEquals(listOf(0.dp, 0.dp, 0.dp), resolveProgressiveBlurBandRadiiDp(0.dp))
+        assertEquals(listOf(0.dp, 0.dp, 0.dp), resolveProgressiveBlurBandRadiiDp((-12).dp))
     }
 }

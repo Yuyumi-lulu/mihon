@@ -26,7 +26,7 @@ object AliaGlassTokens {
     val BubbleSize = 42.dp
     val BubbleSpacing = 6.dp
     val BubbleElevation = 4.dp
-    const val DOWNSCALE = 0.33f
+    const val DOWNSCALE = 0.5f
     const val VIBRANCY_SATURATION = 1.35f
     const val BUBBLE_PRESS_SCALE = 0.88f
 

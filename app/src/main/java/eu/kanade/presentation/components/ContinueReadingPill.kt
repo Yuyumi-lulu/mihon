@@ -1,7 +1,6 @@
 package eu.kanade.presentation.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -23,16 +22,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.home.ContinueReadingItem
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.i18n.MR
@@ -87,6 +87,7 @@ fun ContinueReadingPill(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val coverShape = remember { RoundedCornerShape(8.dp) }
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -98,33 +99,41 @@ fun ContinueReadingPill(
     val maxUpwardPullPx = with(density) { MAX_UPWARD_PULL.toPx() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnOpen by rememberUpdatedState(onOpen)
+    val currentReduceMotion by rememberUpdatedState(reduceMotion)
+    val hiddenForTransitionState = rememberUpdatedState(hiddenForTransition)
 
     var pillBounds by remember { mutableStateOf(Rect.Zero) }
-    var dragOffsetY by remember(item.key) { mutableFloatStateOf(0f) }
-    var openThresholdCrossed by remember(item.key) { mutableStateOf(false) }
+    val offsetAnim = remember(item.key) { Animatable(0f) }
 
-    val animatedOffsetY by animateFloatAsState(
-        targetValue = dragOffsetY,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = 420f),
-        label = "continueReadingDragOffset",
-    )
-    val dragAlpha = when {
-        hiddenForTransition -> 0f
-        animatedOffsetY > 0f && dismissThresholdPx > 0f -> {
-            (1f - (animatedOffsetY / (dismissThresholdPx * 2f))).coerceIn(0.45f, 1f)
+    val pillLayerBlock: GraphicsLayerScope.() -> Unit = remember(
+        offsetAnim,
+        dismissThresholdPx,
+        openThresholdPx,
+        reduceMotion,
+    ) {
+        {
+            val offsetY = offsetAnim.value
+            val pullUpProgress = if (offsetY < 0f && openThresholdPx > 0f) {
+                (-offsetY / openThresholdPx).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val dragScale = if (reduceMotion) 1f else 1f + 0.04f * pullUpProgress
+            translationY = offsetY
+            scaleX = dragScale
+            scaleY = dragScale
+            alpha = when {
+                hiddenForTransitionState.value -> 0f
+                offsetY > 0f && dismissThresholdPx > 0f -> {
+                    (1f - (offsetY / (dismissThresholdPx * 2f))).coerceIn(0.45f, 1f)
+                }
+                else -> 1f
+            }
         }
-        else -> 1f
     }
-    val pullUpProgress = if (animatedOffsetY < 0f && openThresholdPx > 0f) {
-        (-animatedOffsetY / openThresholdPx).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val dragScale = if (reduceMotion) 1f else 1f + 0.04f * pullUpProgress
 
     LaunchedEffect(item.key) {
-        dragOffsetY = 0f
-        openThresholdCrossed = false
+        offsetAnim.snapTo(0f)
     }
 
     Box(
@@ -144,33 +153,41 @@ fun ContinueReadingPill(
                         pillBounds = coords.boundsInRoot()
                     }
                 }
-                .graphicsLayer {
-                    translationY = animatedOffsetY
-                    scaleX = dragScale
-                    scaleY = dragScale
-                    alpha = dragAlpha
-                }
                 .aliaLiquidGlass(
                     backdrop = backdrop,
                     shape = pillShape,
                     glassEnabled = glassBlurEnabled,
                     isLightSurface = isLightSurface,
                     fallbackColor = fallbackColor,
+                    layerBlock = pillLayerBlock,
                 )
                 .pointerInput(item.key) {
+                    var dragAccumulated = 0f
+                    var openThresholdCrossed = false
                     detectVerticalDragGestures(
-                        onDragStart = { openThresholdCrossed = false },
-                        onDragCancel = {
-                            dragOffsetY = 0f
+                        onDragStart = {
+                            dragAccumulated = offsetAnim.value
                             openThresholdCrossed = false
                         },
+                        onDragCancel = {
+                            dragAccumulated = 0f
+                            openThresholdCrossed = false
+                            scope.launch {
+                                if (currentReduceMotion) {
+                                    offsetAnim.snapTo(0f)
+                                } else {
+                                    offsetAnim.animateTo(0f, DragSettleSpring)
+                                }
+                            }
+                        },
                         onDragEnd = {
-                            val currentOffset = dragOffsetY
+                            val currentOffset = dragAccumulated
                             val action = resolveContinueReadingDragAction(
                                 dragOffsetPx = currentOffset,
                                 dismissThresholdPx = dismissThresholdPx,
                                 openThresholdPx = openThresholdPx,
                             )
+                            dragAccumulated = 0f
                             openThresholdCrossed = false
                             when (action) {
                                 ContinueReadingDragAction.DISMISS -> {
@@ -183,22 +200,31 @@ fun ContinueReadingPill(
                                     } else {
                                         pillBounds.translate(0f, currentOffset)
                                     }
-                                    dragOffsetY = 0f
+                                    scope.launch { offsetAnim.snapTo(0f) }
                                     currentOnOpen(launchBounds)
                                 }
-                                ContinueReadingDragAction.NONE -> dragOffsetY = 0f
+                                ContinueReadingDragAction.NONE -> {
+                                    scope.launch {
+                                        if (currentReduceMotion) {
+                                            offsetAnim.snapTo(0f)
+                                        } else {
+                                            offsetAnim.animateTo(0f, DragSettleSpring)
+                                        }
+                                    }
+                                }
                             }
                         },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
-                            val proposed = dragOffsetY + dragAmount
+                            val proposed = dragAccumulated + dragAmount
                             val next = if (proposed < -maxUpwardPullPx) {
                                 val overflow = proposed + maxUpwardPullPx
                                 -maxUpwardPullPx + overflow * 0.25f
                             } else {
                                 proposed
                             }
-                            dragOffsetY = next
+                            dragAccumulated = next
+                            scope.launch { offsetAnim.snapTo(next) }
                             val crossedUp = next <= -openThresholdPx
                             if (crossedUp && !openThresholdCrossed) {
                                 openThresholdCrossed = true
@@ -259,6 +285,7 @@ fun ContinueReadingPill(
     }
 }
 
+private val DragSettleSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
 private val PILL_HEIGHT = 56.dp
 private val COVER_SIZE = 40.dp
 private val PILL_HORIZONTAL_MARGIN = 16.dp
