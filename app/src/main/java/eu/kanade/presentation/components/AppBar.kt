@@ -64,7 +64,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.GlassBubbleIconButton
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.AliaGlassTokens
-import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -140,9 +139,7 @@ fun AppBar(
     prominentTitle: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    val glassEnabled = LocalLiquidGlassEnabled.current
     val isScrolled = (scrollBehavior?.state?.overlappedFraction ?: 0f) > 0.01f
-    val useGlassChrome = backgroundColor == null && !isActionMode && glassEnabled
     val useProminentHeader = prominentTitle && !isActionMode
 
     Column(modifier = modifier) {
@@ -173,22 +170,14 @@ fun AppBar(
             title = titleContent,
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = when {
-                    useGlassChrome -> Color.Transparent
-                    backgroundColor != null -> backgroundColor
-                    else -> MaterialTheme.colorScheme.surfaceColorAtElevation(
-                        elevation = if (isActionMode) 3.dp else 0.dp,
-                    )
-                },
-                scrolledContainerColor = if (useGlassChrome) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-                },
+                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
+                    elevation = if (isActionMode) 3.dp else 0.dp,
+                ),
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
             ),
             scrollBehavior = scrollBehavior,
         )
-        if (isScrolled && !useGlassChrome) {
+        if (isScrolled) {
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,

@@ -2,11 +2,11 @@ package tachiyomi.presentation.core.components.material
 
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.EaseInOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -55,6 +55,23 @@ import android.graphics.RenderEffect as AndroidRenderEffect
  */
 fun isLiquidGlassBlurSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
     sdkInt >= Build.VERSION_CODES.S
+
+/**
+ * Smootherstep curve (`6t^5 - 15t^4 + 10t^3`) with zero slope and curvature at both ends
+ * so progressive blurs and scrims never show a hard starting or ending seam.
+ */
+fun smootherStep(t: Float): Float {
+    val x = t.coerceIn(0f, 1f)
+    return x * x * x * (x * (x * 6f - 15f) + 10f)
+}
+
+/**
+ * Computes the height of the bottom progressive blur strip strictly below the Continue Reading pill.
+ */
+fun resolveBottomProgressiveBlurHeightDp(navBarHeightDp: Dp, featherDp: Dp): Dp {
+    if (navBarHeightDp <= 0.dp) return 0.dp
+    return navBarHeightDp + featherDp.coerceAtLeast(0.dp)
+}
 
 enum class ProgressiveBlurDirection {
     TopToBottom,
@@ -180,8 +197,8 @@ fun Modifier.liquidGlassSurface(
 }
 
 /**
- * Paints an edge-anchored frosted glass bar (such as top app bars or Reader HUD bars)
- * with optional vertical progressive fade masking and a hairline rim on [edge].
+ * Paints an edge-anchored frosted glass bar with optional vertical progressive fade masking
+ * and a hairline rim on [edge].
  */
 @Composable
 fun Modifier.liquidGlassBarSurface(
@@ -274,9 +291,11 @@ fun Modifier.liquidGlassBarSurface(
 }
 
 /**
- * Non-interactive soft blur strip placed behind floating chrome to progressively fade scrolling content.
- * Uses an 8-stop EaseInOut mask matching BitChord's top scroll-edge feel, with a light tint over live
- * API 31+ blur and a smooth surface gradient fallback when blur is unavailable.
+ * Non-interactive pure variable-radius progressive blur strip (no opaque tint wash over live blur).
+ * - API 33+: separable 2-pass 11-tap AGSL Gaussian blur ramping from 0dp to [blurRadius] via [smootherStep]
+ *   plus a 16-stop `BlendMode.DstIn` soft handoff across the entering 35%.
+ * - API 31–32: 3 stepped downscaled blur bands (`8dp`, `16dp`, `24dp`) feathered with [smootherStep].
+ * - API < 31: 16-stop [smootherStep] gradient in [fadeBaseColor] (0% -> 88% alpha).
  */
 @Composable
 fun ProgressiveEdgeBlurOverlay(
@@ -288,23 +307,51 @@ fun ProgressiveEdgeBlurOverlay(
     fadeBaseColor: Color = if (isLightSurface) Color.White else Color.Black,
     blurRadius: Dp = AliaGlassTokens.ProgressiveBlurRadius,
 ) {
+    ProgressiveEdgeBlurHost(
+        hasLiveSource = backdropState != null,
+        enabled = enabled,
+        direction = direction,
+        fadeBaseColor = fadeBaseColor,
+        blurRadius = blurRadius,
+        modifier = modifier,
+        recordSource = { targetOffsetInRoot ->
+            if (backdropState == null || !backdropState.isRecorded || backdropState.graphicsLayer.size.width <= 0) {
+                false
+            } else {
+                val offset = backdropState.sourceOffsetInRoot - targetOffsetInRoot
+                translate(left = offset.x, top = offset.y) {
+                    drawLayer(backdropState.graphicsLayer)
+                }
+                true
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ProgressiveEdgeBlurHost(
+    hasLiveSource: Boolean,
+    enabled: Boolean,
+    direction: ProgressiveBlurDirection,
+    fadeBaseColor: Color,
+    blurRadius: Dp,
+    recordSource: DrawScope.(targetOffsetInRoot: Offset) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
     if (!enabled) return
 
-    val liveTintColor = fadeBaseColor.copy(alpha = 0.28f)
-    val fallbackTintColor = fadeBaseColor.copy(alpha = 0.88f)
-    val liveGradientBrush = remember(direction, liveTintColor) {
-        buildEdgeTintBrush(direction, liveTintColor)
+    val fallbackGradientBrush = remember(direction, fadeBaseColor) {
+        buildSmootherStepScrimBrush(direction, fadeBaseColor, maxAlpha = 0.88f)
     }
-    val fallbackGradientBrush = remember(direction, fallbackTintColor) {
-        buildEdgeTintBrush(direction, fallbackTintColor)
-    }
-    val maskBrush = remember(direction) {
-        buildProgressiveEdgeMask(direction)
+    val edgeFeatherMask = remember(direction) {
+        buildSoftEdgeFeatherMask(direction, featherFraction = 0.35f)
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropState != null) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveSource) {
         val blurLayer = rememberGraphicsLayer()
         val maskPaint = remember { Paint() }
+        val hShader = remember { RuntimeShader(PROGRESSIVE_BLUR_H_AGSL) }
+        val vShader = remember { RuntimeShader(PROGRESSIVE_BLUR_V_AGSL) }
         var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
         Box(
             modifier = modifier
@@ -312,15 +359,52 @@ fun ProgressiveEdgeBlurOverlay(
                     targetOffsetInRoot = coordinates.positionInRoot()
                 }
                 .drawBehind {
-                    val drewBlur = drawVibrantBlurredBackdrop(
+                    val drew = drawAgslProgressiveBlur(
                         blurLayer = blurLayer,
-                        backdropState = backdropState,
-                        targetOffsetInRoot = targetOffsetInRoot,
-                        blurRadiusPx = blurRadius.toPx(),
-                        progressiveMask = maskBrush,
+                        hShader = hShader,
+                        vShader = vShader,
+                        direction = direction,
+                        maxBlurRadiusPx = blurRadius.toPx(),
+                        fadeBaseColor = fadeBaseColor,
+                        edgeFeatherMask = edgeFeatherMask,
                         maskPaint = maskPaint,
+                        targetOffsetInRoot = targetOffsetInRoot,
+                        recordSource = recordSource,
                     )
-                    drawRect(brush = if (drewBlur) liveGradientBrush else fallbackGradientBrush)
+                    if (!drew) {
+                        drawRect(brush = fallbackGradientBrush)
+                    }
+                },
+        )
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasLiveSource) {
+        val lightLayer = rememberGraphicsLayer()
+        val midLayer = rememberGraphicsLayer()
+        val strongLayer = rememberGraphicsLayer()
+        val maskPaint = remember { Paint() }
+        val midBandMask = remember(direction) { buildBandMask(direction, startAt = 0.25f, feather = 0.25f) }
+        val strongBandMask = remember(direction) { buildBandMask(direction, startAt = 0.55f, feather = 0.25f) }
+        var targetOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
+        Box(
+            modifier = modifier
+                .onGloballyPositioned { coordinates ->
+                    targetOffsetInRoot = coordinates.positionInRoot()
+                }
+                .drawBehind {
+                    val drew = drawSteppedProgressiveBlur(
+                        lightLayer = lightLayer,
+                        midLayer = midLayer,
+                        strongLayer = strongLayer,
+                        lightMask = edgeFeatherMask,
+                        midMask = midBandMask,
+                        strongMask = strongBandMask,
+                        maskPaint = maskPaint,
+                        fadeBaseColor = fadeBaseColor,
+                        targetOffsetInRoot = targetOffsetInRoot,
+                        recordSource = recordSource,
+                    )
+                    if (!drew) {
+                        drawRect(brush = fallbackGradientBrush)
+                    }
                 },
         )
     } else {
@@ -332,43 +416,240 @@ fun ProgressiveEdgeBlurOverlay(
     }
 }
 
-private const val PROGRESSIVE_MASK_STOPS = 8
-private const val PROGRESSIVE_FADE_START = 0.58f
+private const val PROGRESSIVE_STOPS = 16
 
-private fun buildProgressiveEdgeMask(direction: ProgressiveBlurDirection): Brush {
-    val stops = Array(PROGRESSIVE_MASK_STOPS + 1) { index ->
-        val t = index / PROGRESSIVE_MASK_STOPS.toFloat()
-        val easedAlpha = 1f - EaseInOut.transform(t)
-        when (direction) {
-            ProgressiveBlurDirection.TopToBottom -> {
-                val at = PROGRESSIVE_FADE_START + (1f - PROGRESSIVE_FADE_START) * t
-                at to Color.Black.copy(alpha = easedAlpha)
-            }
-            ProgressiveBlurDirection.BottomToTop -> {
-                val at = (1f - PROGRESSIVE_FADE_START) * (1f - t)
-                at to Color.Black.copy(alpha = easedAlpha)
-            }
+private fun buildSmootherStepScrimBrush(
+    direction: ProgressiveBlurDirection,
+    baseColor: Color,
+    maxAlpha: Float,
+): Brush {
+    val stops = Array(PROGRESSIVE_STOPS + 1) { index ->
+        val t = index / PROGRESSIVE_STOPS.toFloat()
+        val alpha = when (direction) {
+            ProgressiveBlurDirection.TopToBottom -> (1f - smootherStep(t)) * maxAlpha
+            ProgressiveBlurDirection.BottomToTop -> smootherStep(t) * maxAlpha
         }
-    }
-    if (direction == ProgressiveBlurDirection.BottomToTop) {
-        stops.reverse()
+        t to baseColor.copy(alpha = alpha)
     }
     return Brush.verticalGradient(colorStops = stops)
 }
 
-private fun buildEdgeTintBrush(direction: ProgressiveBlurDirection, baseColor: Color): Brush =
-    when (direction) {
-        ProgressiveBlurDirection.TopToBottom -> Brush.verticalGradient(
-            0f to baseColor,
-            0.55f to baseColor.copy(alpha = baseColor.alpha * 0.45f),
-            1f to Color.Transparent,
-        )
-        ProgressiveBlurDirection.BottomToTop -> Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.45f to baseColor.copy(alpha = baseColor.alpha * 0.45f),
-            1f to baseColor,
-        )
+private fun buildSoftEdgeFeatherMask(
+    direction: ProgressiveBlurDirection,
+    featherFraction: Float,
+): Brush {
+    val fraction = featherFraction.coerceIn(0.05f, 1f)
+    val stops = Array(PROGRESSIVE_STOPS + 1) { index ->
+        val u = index / PROGRESSIVE_STOPS.toFloat()
+        when (direction) {
+            ProgressiveBlurDirection.BottomToTop -> {
+                val at = u * fraction
+                at to Color.Black.copy(alpha = smootherStep(u))
+            }
+            ProgressiveBlurDirection.TopToBottom -> {
+                val at = (1f - fraction) + u * fraction
+                at to Color.Black.copy(alpha = 1f - smootherStep(u))
+            }
+        }
     }
+    return Brush.verticalGradient(colorStops = stops)
+}
+
+private fun buildBandMask(
+    direction: ProgressiveBlurDirection,
+    startAt: Float,
+    feather: Float,
+): Brush {
+    val start = startAt.coerceIn(0f, 0.9f)
+    val span = feather.coerceIn(0.05f, 1f - start)
+    val stops = Array(PROGRESSIVE_STOPS + 1) { index ->
+        val u = index / PROGRESSIVE_STOPS.toFloat()
+        when (direction) {
+            ProgressiveBlurDirection.BottomToTop -> {
+                val at = start + u * span
+                at to Color.Black.copy(alpha = smootherStep(u))
+            }
+            ProgressiveBlurDirection.TopToBottom -> {
+                val at = (1f - start - span) + u * span
+                at to Color.Black.copy(alpha = 1f - smootherStep(u))
+            }
+        }
+    }
+    return Brush.verticalGradient(colorStops = stops)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun DrawScope.drawAgslProgressiveBlur(
+    blurLayer: GraphicsLayer,
+    hShader: RuntimeShader,
+    vShader: RuntimeShader,
+    direction: ProgressiveBlurDirection,
+    maxBlurRadiusPx: Float,
+    fadeBaseColor: Color,
+    edgeFeatherMask: Brush,
+    maskPaint: Paint,
+    targetOffsetInRoot: Offset,
+    recordSource: DrawScope.(Offset) -> Boolean,
+): Boolean {
+    val downscale = AliaGlassTokens.DOWNSCALE
+    val scaledMaxBlur = maxBlurRadiusPx * downscale
+    if (size.width < 1f || size.height < 1f || scaledMaxBlur <= 0.25f) return false
+
+    val scaledSize = IntSize(
+        width = (size.width * downscale).roundToInt().coerceAtLeast(1),
+        height = (size.height * downscale).roundToInt().coerceAtLeast(1),
+    )
+    var recorded = false
+    blurLayer.record(size = scaledSize) {
+        drawRect(color = fadeBaseColor)
+        scale(scaleX = downscale, scaleY = downscale, pivot = Offset.Zero) {
+            recorded = recordSource(targetOffsetInRoot)
+        }
+    }
+    if (!recorded) return false
+
+    val directionFlag = if (direction == ProgressiveBlurDirection.BottomToTop) 1f else 0f
+    val widthF = scaledSize.width.toFloat()
+    val heightF = scaledSize.height.toFloat()
+    hShader.setFloatUniform("size", widthF, heightF)
+    hShader.setFloatUniform("maxRadius", scaledMaxBlur)
+    hShader.setFloatUniform("direction", directionFlag)
+    vShader.setFloatUniform("size", widthF, heightF)
+    vShader.setFloatUniform("maxRadius", scaledMaxBlur)
+    vShader.setFloatUniform("direction", directionFlag)
+
+    val hEffect = AndroidRenderEffect.createRuntimeShaderEffect(hShader, "content")
+    val vEffect = AndroidRenderEffect.createRuntimeShaderEffect(vShader, "content")
+    blurLayer.renderEffect = AndroidRenderEffect.createChainEffect(vEffect, hEffect).asComposeRenderEffect()
+
+    val canvas = drawContext.canvas
+    canvas.saveLayer(Rect(Offset.Zero, size), maskPaint)
+    scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
+        drawLayer(blurLayer)
+    }
+    drawRect(brush = edgeFeatherMask, blendMode = BlendMode.DstIn)
+    canvas.restore()
+    return true
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun DrawScope.drawSteppedProgressiveBlur(
+    lightLayer: GraphicsLayer,
+    midLayer: GraphicsLayer,
+    strongLayer: GraphicsLayer,
+    lightMask: Brush,
+    midMask: Brush,
+    strongMask: Brush,
+    maskPaint: Paint,
+    fadeBaseColor: Color,
+    targetOffsetInRoot: Offset,
+    recordSource: DrawScope.(Offset) -> Boolean,
+): Boolean {
+    val downscale = AliaGlassTokens.DOWNSCALE
+    if (size.width < 1f || size.height < 1f) return false
+
+    val scaledSize = IntSize(
+        width = (size.width * downscale).roundToInt().coerceAtLeast(1),
+        height = (size.height * downscale).roundToInt().coerceAtLeast(1),
+    )
+    val layers = arrayOf(
+        Triple(lightLayer, 8.dp.toPx() * downscale, lightMask),
+        Triple(midLayer, 16.dp.toPx() * downscale, midMask),
+        Triple(strongLayer, 24.dp.toPx() * downscale, strongMask),
+    )
+
+    var recordedAny = false
+    for ((layer, radiusPx, mask) in layers) {
+        if (radiusPx <= 0.5f) continue
+        var recorded = false
+        layer.record(size = scaledSize) {
+            drawRect(color = fadeBaseColor)
+            scale(scaleX = downscale, scaleY = downscale, pivot = Offset.Zero) {
+                recorded = recordSource(targetOffsetInRoot)
+            }
+        }
+        if (!recorded) return false
+        recordedAny = true
+        layer.renderEffect = AndroidRenderEffect.createBlurEffect(
+            radiusPx,
+            radiusPx,
+            Shader.TileMode.CLAMP,
+        ).asComposeRenderEffect()
+
+        val canvas = drawContext.canvas
+        canvas.saveLayer(Rect(Offset.Zero, size), maskPaint)
+        scale(scaleX = 1f / downscale, scaleY = 1f / downscale, pivot = Offset.Zero) {
+            drawLayer(layer)
+        }
+        drawRect(brush = mask, blendMode = BlendMode.DstIn)
+        canvas.restore()
+    }
+    return recordedAny
+}
+
+private const val PROGRESSIVE_BLUR_H_AGSL = """
+uniform shader content;
+uniform float2 size;
+uniform float maxRadius;
+uniform float direction;
+
+float smootherStep(float t) {
+    float x = clamp(t, 0.0, 1.0);
+    return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
+}
+
+half4 main(float2 coord) {
+    float progress = mix(1.0 - coord.y / max(size.y, 1.0), coord.y / max(size.y, 1.0), direction);
+    float radius = maxRadius * smootherStep(progress);
+    if (radius < 0.25) {
+        return content.eval(coord);
+    }
+    float stepPx = radius / 5.0;
+    float maxX = max(size.x - 0.5, 0.5);
+    half4 sum = half4(0.0);
+    float total = 0.0;
+    for (int i = -5; i <= 5; i++) {
+        float fi = float(i);
+        float w = exp(-0.18 * fi * fi);
+        float x = clamp(coord.x + fi * stepPx, 0.5, maxX);
+        sum += content.eval(float2(x, coord.y)) * w;
+        total += w;
+    }
+    return sum / total;
+}
+"""
+
+private const val PROGRESSIVE_BLUR_V_AGSL = """
+uniform shader content;
+uniform float2 size;
+uniform float maxRadius;
+uniform float direction;
+
+float smootherStep(float t) {
+    float x = clamp(t, 0.0, 1.0);
+    return x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
+}
+
+half4 main(float2 coord) {
+    float progress = mix(1.0 - coord.y / max(size.y, 1.0), coord.y / max(size.y, 1.0), direction);
+    float radius = maxRadius * smootherStep(progress);
+    if (radius < 0.25) {
+        return content.eval(coord);
+    }
+    float stepPx = radius / 5.0;
+    float maxY = max(size.y - 0.5, 0.5);
+    half4 sum = half4(0.0);
+    float total = 0.0;
+    for (int i = -5; i <= 5; i++) {
+        float fi = float(i);
+        float w = exp(-0.18 * fi * fi);
+        float y = clamp(coord.y + fi * stepPx, 0.5, maxY);
+        sum += content.eval(float2(coord.x, y)) * w;
+        total += w;
+    }
+    return sum / total;
+}
+"""
 
 /**
  * Applies native Android 12+ cross-window blur behind a dialog or modal bottom sheet window

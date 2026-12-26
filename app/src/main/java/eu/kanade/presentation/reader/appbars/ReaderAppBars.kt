@@ -15,16 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -34,7 +30,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -46,10 +41,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
-import tachiyomi.presentation.core.components.material.ProgressiveBlurDirection
-import tachiyomi.presentation.core.components.material.ProgressiveEdgeBlurOverlay
 import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 
 private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
 private val readerBarsFadeAnimationSpec = tween<Float>(150)
@@ -93,182 +85,139 @@ fun ReaderAppBars(
     onClickSettings: () -> Unit,
     backdropState: LiquidGlassBackdropState? = null,
 ) {
-    val glassEnabled = LocalLiquidGlassEnabled.current
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val isLightSurface = surfaceColor.luminance() > 0.5f
-    val statusBarsTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navigatorInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxHeight()) {
         AnimatedVisibility(
-            visible = visible && glassEnabled,
-            modifier = Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(readerBarsFadeAnimationSpec),
-            exit = fadeOut(readerBarsFadeAnimationSpec),
+            visible = visible,
+            enter = slideInVertically(readerBarsSlideAnimationSpec) { -it } + fadeIn(readerBarsFadeAnimationSpec),
+            exit = slideOutVertically(readerBarsSlideAnimationSpec) { -it } + fadeOut(readerBarsFadeAnimationSpec),
         ) {
-            ProgressiveEdgeBlurOverlay(
+            ReaderTopBar(
+                mangaTitle = mangaTitle,
+                chapterTitle = chapterTitle,
+                navigateUp = navigateUp,
+                onClickTitle = onClickTopAppBar,
+                bookmarked = bookmarked,
+                onToggleBookmarked = onToggleBookmarked,
+                onOpenInWebView = onOpenInWebView,
+                onOpenInBrowser = onOpenInBrowser,
+                onShare = onShare,
                 backdropState = backdropState,
-                enabled = true,
-                direction = ProgressiveBlurDirection.TopToBottom,
-                isLightSurface = isLightSurface,
-                fadeBaseColor = surfaceColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(statusBarsTop + 88.dp),
             )
         }
 
-        AnimatedVisibility(
-            visible = visible && glassEnabled,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(readerBarsFadeAnimationSpec),
-            exit = fadeOut(readerBarsFadeAnimationSpec),
-        ) {
-            ProgressiveEdgeBlurOverlay(
-                backdropState = backdropState,
-                enabled = true,
-                direction = ProgressiveBlurDirection.BottomToTop,
-                isLightSurface = isLightSurface,
-                fadeBaseColor = surfaceColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(navigationBarsBottom + 116.dp),
-            )
-        }
-
-        Column(modifier = Modifier.fillMaxHeight()) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInVertically(readerBarsSlideAnimationSpec) { -it } + fadeIn(readerBarsFadeAnimationSpec),
-                exit = slideOutVertically(readerBarsSlideAnimationSpec) { -it } + fadeOut(readerBarsFadeAnimationSpec),
+        if (!chapterNavigatorType.isHorizontal()) {
+            val sliderOnLeft = chapterNavigatorType == ChapterNavigatorType.VERTICAL_LEFT
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (sliderOnLeft) LayoutDirection.Ltr else LayoutDirection.Rtl,
             ) {
-                ReaderTopBar(
-                    mangaTitle = mangaTitle,
-                    chapterTitle = chapterTitle,
-                    navigateUp = navigateUp,
-                    onClickTitle = onClickTopAppBar,
-                    bookmarked = bookmarked,
-                    onToggleBookmarked = onToggleBookmarked,
-                    onOpenInWebView = onOpenInWebView,
-                    onOpenInBrowser = onOpenInBrowser,
-                    onShare = onShare,
-                    backdropState = backdropState,
-                )
-            }
-
-            if (!chapterNavigatorType.isHorizontal()) {
-                val sliderOnLeft = chapterNavigatorType == ChapterNavigatorType.VERTICAL_LEFT
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (sliderOnLeft) LayoutDirection.Ltr else LayoutDirection.Rtl,
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
+                    AnimatedVisibility(
+                        visible = visible,
+                        enter = slideInHorizontally(readerBarsSlideAnimationSpec) {
+                            if (sliderOnLeft) -it else it
+                        } + fadeIn(readerBarsFadeAnimationSpec),
+                        exit = slideOutHorizontally(readerBarsSlideAnimationSpec) {
+                            if (sliderOnLeft) -it else it
+                        } + fadeOut(readerBarsFadeAnimationSpec),
                     ) {
-                        AnimatedVisibility(
-                            visible = visible,
-                            enter = slideInHorizontally(readerBarsSlideAnimationSpec) {
-                                if (sliderOnLeft) -it else it
-                            } + fadeIn(readerBarsFadeAnimationSpec),
-                            exit = slideOutHorizontally(readerBarsSlideAnimationSpec) {
-                                if (sliderOnLeft) -it else it
-                            } + fadeOut(readerBarsFadeAnimationSpec),
-                        ) {
-                            Row {
-                                Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
-                                Box(
-                                    modifier = Modifier.fillMaxHeight(),
-                                    contentAlignment = Alignment.BottomCenter,
-                                ) {
-                                    ChapterNavigator(
-                                        modifier = Modifier.fillMaxHeight(verticalNavigatorHeight),
-                                        type = chapterNavigatorType,
-                                        onNextChapter = onNextChapter,
-                                        enabledNext = enabledNext,
-                                        onPreviousChapter = onPreviousChapter,
-                                        enabledPrevious = enabledPrevious,
-                                        currentPage = currentPage,
-                                        totalPages = totalPages,
-                                        onPageIndexChange = onPageIndexChange,
-                                        onPageIndexChangeFinished = onPageIndexChangeFinished,
-                                        backdropState = backdropState,
-                                    )
-                                }
-                            }
-                        }
-                        // Across from the navigator rather than in the bottom bar, which would lift its bottom off the bar
-                        AnimatedVisibility(
-                            visible = visible && showAutoScrollControls,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            enter = slideInVertically(readerBarsSlideAnimationSpec) { it } +
-                                fadeIn(readerBarsFadeAnimationSpec),
-                            exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } +
-                                fadeOut(readerBarsFadeAnimationSpec),
-                        ) {
-                            Box(contentAlignment = Alignment.BottomEnd) {
-                                AutoScrollControls(
-                                    onFaster = onAutoScrollFaster,
-                                    onStart = onStartAutoScroll,
-                                    onSlower = onAutoScrollSlower,
+                        Row {
+                            Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+                            Box(
+                                modifier = Modifier.fillMaxHeight(),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                ChapterNavigator(
+                                    modifier = Modifier.fillMaxHeight(verticalNavigatorHeight),
+                                    type = chapterNavigatorType,
+                                    onNextChapter = onNextChapter,
+                                    enabledNext = enabledNext,
+                                    onPreviousChapter = onPreviousChapter,
+                                    enabledPrevious = enabledPrevious,
+                                    currentPage = currentPage,
+                                    totalPages = totalPages,
+                                    onPageIndexChange = onPageIndexChange,
+                                    onPageIndexChangeFinished = onPageIndexChangeFinished,
                                     backdropState = backdropState,
-                                    modifier = Modifier.padding(bottom = if (isTabletUi()) 24.dp else 8.dp),
                                 )
                             }
                         }
                     }
+                    // Across from the navigator rather than in the bottom bar, which would lift its bottom off the bar
+                    AnimatedVisibility(
+                        visible = visible && showAutoScrollControls,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        enter = slideInVertically(readerBarsSlideAnimationSpec) { it } +
+                            fadeIn(readerBarsFadeAnimationSpec),
+                        exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } +
+                            fadeOut(readerBarsFadeAnimationSpec),
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            AutoScrollControls(
+                                onFaster = onAutoScrollFaster,
+                                onStart = onStartAutoScroll,
+                                onSlower = onAutoScrollSlower,
+                                backdropState = backdropState,
+                                modifier = Modifier.padding(bottom = if (isTabletUi()) 24.dp else 8.dp),
+                            )
+                        }
+                    }
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
 
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInVertically(readerBarsSlideAnimationSpec) { it } + fadeIn(readerBarsFadeAnimationSpec),
-                exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                    if (showAutoScrollControls && chapterNavigatorType.isHorizontal()) {
-                        AutoScrollControls(
-                            onFaster = onAutoScrollFaster,
-                            onStart = onStartAutoScroll,
-                            onSlower = onAutoScrollSlower,
-                            backdropState = backdropState,
-                            modifier = Modifier
-                                .align(AbsoluteAlignment.Right)
-                                .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Right)),
-                        )
-                    }
-                    if (chapterNavigatorType.isHorizontal()) {
-                        ChapterNavigator(
-                            modifier = Modifier.windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
-                            type = chapterNavigatorType,
-                            onNextChapter = onNextChapter,
-                            enabledNext = enabledNext,
-                            onPreviousChapter = onPreviousChapter,
-                            enabledPrevious = enabledPrevious,
-                            currentPage = currentPage,
-                            totalPages = totalPages,
-                            onPageIndexChange = onPageIndexChange,
-                            onPageIndexChangeFinished = onPageIndexChangeFinished,
-                            backdropState = backdropState,
-                        )
-                    }
-                    ReaderBottomBar(
-                        readingMode = readingMode,
-                        onClickReadingMode = onClickReadingMode,
-                        orientation = orientation,
-                        onClickOrientation = onClickOrientation,
-                        cropEnabled = cropEnabled,
-                        onClickCropBorder = onClickCropBorder,
-                        onClickSettings = onClickSettings,
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(readerBarsSlideAnimationSpec) { it } + fadeIn(readerBarsFadeAnimationSpec),
+            exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                if (showAutoScrollControls && chapterNavigatorType.isHorizontal()) {
+                    AutoScrollControls(
+                        onFaster = onAutoScrollFaster,
+                        onStart = onStartAutoScroll,
+                        onSlower = onAutoScrollSlower,
+                        backdropState = backdropState,
+                        modifier = Modifier
+                            .align(AbsoluteAlignment.Right)
+                            .windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Right)),
+                    )
+                }
+                if (chapterNavigatorType.isHorizontal()) {
+                    ChapterNavigator(
+                        modifier = Modifier.windowInsetsPadding(navigatorInsets.only(WindowInsetsSides.Horizontal)),
+                        type = chapterNavigatorType,
+                        onNextChapter = onNextChapter,
+                        enabledNext = enabledNext,
+                        onPreviousChapter = onPreviousChapter,
+                        enabledPrevious = enabledPrevious,
+                        currentPage = currentPage,
+                        totalPages = totalPages,
+                        onPageIndexChange = onPageIndexChange,
+                        onPageIndexChangeFinished = onPageIndexChangeFinished,
                         backdropState = backdropState,
                     )
                 }
+                ReaderBottomBar(
+                    readingMode = readingMode,
+                    onClickReadingMode = onClickReadingMode,
+                    orientation = orientation,
+                    onClickOrientation = onClickOrientation,
+                    cropEnabled = cropEnabled,
+                    onClickCropBorder = onClickCropBorder,
+                    onClickSettings = onClickSettings,
+                    backdropState = backdropState,
+                )
             }
         }
     }

@@ -1,10 +1,13 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
+import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
+import tachiyomi.presentation.core.components.material.smootherStep
 
 class FloatingNavBarTest {
 
@@ -39,5 +42,25 @@ class FloatingNavBarTest {
         assertEquals(1, resolveDraggedTabIndex(startIndex = 2, dragOffsetPx = -95f, tabStepPx = 100f, tabCount = 5))
         assertEquals(2, resolveDraggedTabIndex(startIndex = 2, dragOffsetPx = 200f, tabStepPx = 0f, tabCount = 5))
         assertEquals(0, resolveDraggedTabIndex(startIndex = 2, dragOffsetPx = 200f, tabStepPx = 100f, tabCount = 0))
+    }
+
+    @Test
+    fun smootherStepClampsAndFollowsSymmetricCurve() {
+        assertEquals(0f, smootherStep(-0.5f), 0.0001f)
+        assertEquals(0f, smootherStep(0f), 0.0001f)
+        assertEquals(0.5f, smootherStep(0.5f), 0.0001f)
+        assertEquals(1f, smootherStep(1f), 0.0001f)
+        assertEquals(1f, smootherStep(1.5f), 0.0001f)
+        assertTrue(smootherStep(0.25f) < 0.25f)
+        assertTrue(smootherStep(0.75f) > 0.75f)
+        assertEquals(1f, smootherStep(0.2f) + smootherStep(0.8f), 0.0001f)
+    }
+
+    @Test
+    fun bottomProgressiveBlurHeightStaysZeroWithoutNavBar() {
+        assertEquals(0.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = 0.dp, featherDp = 8.dp))
+        assertEquals(0.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = (-4).dp, featherDp = 8.dp))
+        assertEquals(80.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = 72.dp, featherDp = 8.dp))
+        assertEquals(72.dp, resolveBottomProgressiveBlurHeightDp(navBarHeightDp = 72.dp, featherDp = (-4).dp))
     }
 }

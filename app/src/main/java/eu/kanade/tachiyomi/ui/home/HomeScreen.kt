@@ -92,6 +92,7 @@ import tachiyomi.presentation.core.components.material.ProgressiveEdgeBlurOverla
 import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupported
 import tachiyomi.presentation.core.components.material.liquidGlassSource
 import tachiyomi.presentation.core.components.material.rememberLiquidGlassBackdropState
+import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -209,6 +210,7 @@ fun HomeScreen() {
         val reduceMotion by uiPreferences.floatingNavReduceMotion.collectAsState()
         var bottomNavVisible by remember { mutableStateOf(true) }
         var dockHeightPx by remember { mutableIntStateOf(0) }
+        var navBarHeightPx by remember { mutableIntStateOf(0) }
         var lastContinueReadingItem by remember { mutableStateOf(continueReading) }
         if (continueReading != null) {
             lastContinueReadingItem = continueReading
@@ -235,6 +237,12 @@ fun HomeScreen() {
         } else {
             0.dp
         }
+        val navBarHeightDp = with(density) { navBarHeightPx.toDp() }
+        val bottomBlurHeightDp = resolveBottomProgressiveBlurHeightDp(
+            navBarHeightDp = navBarHeightDp,
+            featherDp = DOCK_PILL_GAP,
+        )
+        val backgroundColor = MaterialTheme.colorScheme.background
         val backdropState = rememberLiquidGlassBackdropState()
         val effectiveGlass = glassBlurEnabled && isLiquidGlassBlurSupported() && bottomNavVisible
         val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -259,7 +267,7 @@ fun HomeScreen() {
                     .liquidGlassSource(
                         state = backdropState,
                         enabled = effectiveGlass,
-                        backgroundColor = MaterialTheme.colorScheme.background,
+                        backgroundColor = backgroundColor,
                     ),
             ) {
                 CompositionLocalProvider(LocalFloatingNavBarClearance provides dockClearanceDp) {
@@ -267,16 +275,17 @@ fun HomeScreen() {
                 }
             }
 
-            if (bottomNavVisible && glassBlurEnabled && dockHeightPx > 0) {
+            if (bottomNavVisible && glassBlurEnabled && bottomBlurHeightDp > 0.dp) {
                 ProgressiveEdgeBlurOverlay(
                     backdropState = backdropState,
                     enabled = true,
                     direction = ProgressiveBlurDirection.BottomToTop,
                     isLightSurface = isLightSurface,
+                    fadeBaseColor = backgroundColor,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(with(density) { dockHeightPx.toDp() } + 24.dp),
+                        .height(bottomBlurHeightDp),
                 )
             }
 
@@ -322,6 +331,7 @@ fun HomeScreen() {
                         glassBlurEnabled = glassBlurEnabled,
                         reduceMotion = reduceMotion,
                         backdropState = backdropState,
+                        modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
                     )
                 }
             }
