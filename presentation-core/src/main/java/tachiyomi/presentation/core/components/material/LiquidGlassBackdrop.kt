@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import tachiyomi.presentation.core.components.backdrop.backdrops.LayerBackdrop
 import tachiyomi.presentation.core.theme.AliaGlassTokens
 import kotlin.math.roundToInt
 import android.graphics.RenderEffect as AndroidRenderEffect
@@ -321,6 +322,42 @@ fun ProgressiveEdgeBlurOverlay(
                 val offset = backdropState.sourceOffsetInRoot - targetOffsetInRoot
                 translate(left = offset.x, top = offset.y) {
                     drawLayer(backdropState.graphicsLayer)
+                }
+                true
+            }
+        },
+    )
+}
+
+/**
+ * Overload of [ProgressiveEdgeBlurOverlay] reading directly from a [LayerBackdrop]
+ * so screens using [Modifier.aliaLiquidGlass] record their content only once.
+ */
+@Composable
+fun ProgressiveEdgeBlurOverlay(
+    backdrop: LayerBackdrop?,
+    enabled: Boolean,
+    direction: ProgressiveBlurDirection,
+    isLightSurface: Boolean,
+    modifier: Modifier = Modifier,
+    fadeBaseColor: Color = if (isLightSurface) Color.White else Color.Black,
+    blurRadius: Dp = AliaGlassTokens.ProgressiveBlurRadius,
+) {
+    ProgressiveEdgeBlurHost(
+        hasLiveSource = backdrop != null,
+        enabled = enabled,
+        direction = direction,
+        fadeBaseColor = fadeBaseColor,
+        blurRadius = blurRadius,
+        modifier = modifier,
+        recordSource = { targetOffsetInRoot ->
+            val layerCoordinates = backdrop?.layerCoordinates
+            if (backdrop == null || layerCoordinates == null || !layerCoordinates.isAttached) {
+                false
+            } else {
+                val offset = layerCoordinates.positionInRoot() - targetOffsetInRoot
+                translate(left = offset.x, top = offset.y) {
+                    drawLayer(backdrop.graphicsLayer)
                 }
                 true
             }
