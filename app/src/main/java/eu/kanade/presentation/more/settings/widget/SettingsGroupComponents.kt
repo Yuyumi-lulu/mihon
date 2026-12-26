@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -47,7 +48,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.presentation.core.theme.LocalReduceMotion
-import java.util.Locale
 
 internal val SettingsCardShape = RoundedCornerShape(16.dp)
 internal val SettingsGroupHorizontalInset = 16.dp
@@ -99,6 +99,7 @@ internal fun SettingsGroupCard(
     showCard: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val locale = LocalLocale.current.platformLocale
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -106,7 +107,7 @@ internal fun SettingsGroupCard(
     ) {
         if (!header.isNullOrBlank()) {
             Text(
-                text = header.uppercase(Locale.getDefault()),
+                text = header.uppercase(locale),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -151,8 +152,8 @@ internal fun SettingsGroupCard(
 
 @Composable
 internal fun SettingsRowDivider(
-    insetStart: Dp = PrefsHorizontalPadding,
     modifier: Modifier = Modifier,
+    insetStart: Dp = PrefsHorizontalPadding,
 ) {
     HorizontalDivider(
         modifier = modifier.padding(start = insetStart, end = PrefsHorizontalPadding),

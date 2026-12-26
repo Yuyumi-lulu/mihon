@@ -8,11 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 @Composable
 fun PreferenceGroupHeader(title: String, highlighted: Boolean = false) {
+    val locale = LocalLocale.current.platformLocale
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
@@ -21,7 +22,7 @@ fun PreferenceGroupHeader(title: String, highlighted: Boolean = false) {
             .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
     ) {
         Text(
-            text = title.uppercase(Locale.getDefault()),
+            text = title.uppercase(locale),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
         )
