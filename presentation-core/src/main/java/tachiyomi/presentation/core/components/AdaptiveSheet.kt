@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -132,6 +133,7 @@ fun AdaptiveSheet(
             sheetMaxWidth = 460.dp,
             sheetGesturesEnabled = enableImplicitDismiss,
             containerColor = containerColor,
+            scrimColor = Color.Black.copy(alpha = if (glassEnabled) 0.30f else 0.50f),
             tonalElevation = 0.dp,
             dragHandle = null,
             properties = ModalBottomSheetProperties(

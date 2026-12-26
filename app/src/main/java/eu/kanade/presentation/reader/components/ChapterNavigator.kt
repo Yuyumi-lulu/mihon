@@ -1,10 +1,10 @@
 package eu.kanade.presentation.reader.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonColors
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -52,12 +49,16 @@ import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.GlassBubbleIconButton
 import tachiyomi.presentation.core.components.material.LiquidGlassBackdropState
 import tachiyomi.presentation.core.components.material.liquidGlassSurface
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.AliaGlassTokens
 import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import kotlin.math.roundToInt
+
+private val NavigatorBubbleSize = 44.dp
+private val NavigatorItemSpacing = 8.dp
 
 enum class ChapterNavigatorType {
     HORIZONTAL_LTR,
@@ -115,16 +116,12 @@ fun ChapterNavigator(
 
     // Match with toolbar background color set in ReaderActivity
     val backgroundColor = if (glassEnabled) {
-        AliaGlassTokens.overlaySurfaceColor(isLightSurface)
+        AliaGlassTokens.hudFallbackColor(isLightSurface)
     } else {
         MaterialTheme.colorScheme
             .surfaceColorAtElevation(3.dp)
             .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
     }
-    val buttonColor = IconButtonDefaults.filledIconButtonColors(
-        containerColor = backgroundColor,
-        disabledContainerColor = backgroundColor,
-    )
     val onPageChange: (Int) -> Unit = { onPageIndexChange(it - 1) }
 
     if (type.isHorizontal()) {
@@ -142,7 +139,6 @@ fun ChapterNavigator(
             interactionSource = interactionSource,
             mainAxisPadding = mainAxisPadding,
             backgroundColor = backgroundColor,
-            buttonColor = buttonColor,
             glassEnabled = glassEnabled,
             isLightSurface = isLightSurface,
             backdropState = backdropState,
@@ -162,7 +158,6 @@ fun ChapterNavigator(
             interactionSource = interactionSource,
             mainAxisPadding = mainAxisPadding,
             backgroundColor = backgroundColor,
-            buttonColor = buttonColor,
             glassEnabled = glassEnabled,
             isLightSurface = isLightSurface,
             backdropState = backdropState,
@@ -185,7 +180,8 @@ private fun Modifier.navigatorCapsule(
             backdropState = backdropState,
             glassEnabled = true,
             isLightSurface = isLightSurface,
-            fallbackColor = backgroundColor,
+            fallbackColor = AliaGlassTokens.hudFallbackColor(isLightSurface),
+            tintColor = AliaGlassTokens.hudGlassTint(isLightSurface),
             elevation = 4.dp,
         )
     } else {
@@ -193,19 +189,6 @@ private fun Modifier.navigatorCapsule(
             .clip(capsuleShape)
             .background(backgroundColor)
     }
-}
-
-private fun Modifier.navigatorButtonRim(
-    glassEnabled: Boolean,
-    isLightSurface: Boolean,
-): Modifier = if (glassEnabled) {
-    this.border(
-        width = AliaGlassTokens.RimWidth,
-        color = AliaGlassTokens.rimBorderColor(isLightSurface),
-        shape = CircleShape,
-    )
-} else {
-    this
 }
 
 @Composable
@@ -223,14 +206,17 @@ fun HorizontalChapterNavigator(
     interactionSource: MutableInteractionSource,
     mainAxisPadding: Dp,
     backgroundColor: Color,
-    buttonColor: IconButtonColors,
     glassEnabled: Boolean,
     isLightSurface: Boolean,
     backdropState: LiquidGlassBackdropState?,
     modifier: Modifier = Modifier,
 ) {
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    val buttonModifier = Modifier.navigatorButtonRim(glassEnabled, isLightSurface)
+    val capsuleContentColor = if (glassEnabled) {
+        AliaGlassTokens.glassContentColor(isLightSurface)
+    } else {
+        LocalContentColor.current
+    }
 
     // We explicitly handle direction based on the reader viewer rather than the system direction
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -238,13 +224,14 @@ fun HorizontalChapterNavigator(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = mainAxisPadding),
+            horizontalArrangement = Arrangement.spacedBy(NavigatorItemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledIconButton(
+            GlassBubbleIconButton(
                 enabled = if (isRtl) enabledNext else enabledPrevious,
                 onClick = if (isRtl) onNextChapter else onPreviousChapter,
-                colors = buttonColor,
-                modifier = buttonModifier,
+                backdropState = backdropState,
+                size = NavigatorBubbleSize,
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.SkipPrevious,
@@ -255,7 +242,10 @@ fun HorizontalChapterNavigator(
             }
 
             if (state != null) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides layoutDirection,
+                    LocalContentColor provides capsuleContentColor,
+                ) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -291,11 +281,11 @@ fun HorizontalChapterNavigator(
                 Spacer(Modifier.weight(1f))
             }
 
-            FilledIconButton(
+            GlassBubbleIconButton(
                 enabled = if (isRtl) enabledPrevious else enabledNext,
                 onClick = if (isRtl) onPreviousChapter else onNextChapter,
-                colors = buttonColor,
-                modifier = buttonModifier,
+                backdropState = backdropState,
+                size = NavigatorBubbleSize,
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.SkipNext,
@@ -322,25 +312,29 @@ fun VerticalChapterNavigator(
     interactionSource: MutableInteractionSource,
     mainAxisPadding: Dp,
     backgroundColor: Color,
-    buttonColor: IconButtonColors,
     glassEnabled: Boolean,
     isLightSurface: Boolean,
     backdropState: LiquidGlassBackdropState?,
     modifier: Modifier = Modifier,
 ) {
-    val buttonModifier = Modifier.navigatorButtonRim(glassEnabled, isLightSurface)
+    val capsuleContentColor = if (glassEnabled) {
+        AliaGlassTokens.glassContentColor(isLightSurface)
+    } else {
+        LocalContentColor.current
+    }
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .padding(vertical = mainAxisPadding),
+        verticalArrangement = Arrangement.spacedBy(NavigatorItemSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        FilledIconButton(
+        GlassBubbleIconButton(
             enabled = enabledPrevious,
             onClick = onPreviousChapter,
-            colors = buttonColor,
-            modifier = buttonModifier,
+            backdropState = backdropState,
+            size = NavigatorBubbleSize,
         ) {
             Icon(
                 imageVector = MaterialSymbols.Rounded.SkipPrevious,
@@ -350,41 +344,43 @@ fun VerticalChapterNavigator(
         }
 
         if (state != null) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .navigatorCapsule(
-                        backgroundColor = backgroundColor,
-                        glassEnabled = glassEnabled,
-                        isLightSurface = isLightSurface,
-                        backdropState = backdropState,
-                    )
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = currentPage.toString())
-
-                VerticalSlider(
-                    state = state,
+            CompositionLocalProvider(LocalContentColor provides capsuleContentColor) {
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(vertical = 8.dp),
-                    onValueChange = { onPageChange(it.roundToInt()) },
-                    onValueChangeFinished = onPageChangeFinished,
-                    interactionSource = interactionSource,
-                )
+                        .navigatorCapsule(
+                            backgroundColor = backgroundColor,
+                            glassEnabled = glassEnabled,
+                            isLightSurface = isLightSurface,
+                            backdropState = backdropState,
+                        )
+                        .padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = currentPage.toString())
 
-                Text(text = totalPages.toString())
+                    VerticalSlider(
+                        state = state,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp),
+                        onValueChange = { onPageChange(it.roundToInt()) },
+                        onValueChangeFinished = onPageChangeFinished,
+                        interactionSource = interactionSource,
+                    )
+
+                    Text(text = totalPages.toString())
+                }
             }
         } else {
             Spacer(Modifier.weight(1f))
         }
 
-        FilledIconButton(
+        GlassBubbleIconButton(
             enabled = enabledNext,
             onClick = onNextChapter,
-            colors = buttonColor,
-            modifier = buttonModifier,
+            backdropState = backdropState,
+            size = NavigatorBubbleSize,
         ) {
             Icon(
                 imageVector = MaterialSymbols.Rounded.SkipNext,

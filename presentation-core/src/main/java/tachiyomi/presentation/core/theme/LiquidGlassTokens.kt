@@ -66,10 +66,22 @@ object AliaGlassTokens {
         Color(0xFFF5F5F7)
     }
 
-    fun overlaySurfaceColor(isLightSurface: Boolean): Color = if (isLightSurface) {
-        Color(0xFFF7F7F9).copy(alpha = 0.88f)
+    fun hudGlassTint(isLightSurface: Boolean): Color = if (isLightSurface) {
+        Color(0xFFFAFAFC).copy(alpha = 0.62f)
     } else {
-        Color(0xFF161618).copy(alpha = 0.86f)
+        Color(0xFF141418).copy(alpha = 0.50f)
+    }
+
+    fun hudFallbackColor(isLightSurface: Boolean): Color = if (isLightSurface) {
+        Color(0xFFF5F5F8).copy(alpha = 0.88f)
+    } else {
+        Color(0xFF16161B).copy(alpha = 0.78f)
+    }
+
+    fun overlaySurfaceColor(isLightSurface: Boolean): Color = if (isLightSurface) {
+        Color(0xFFF7F7F9).copy(alpha = 0.84f)
+    } else {
+        Color(0xFF16161B).copy(alpha = 0.74f)
     }
 
     fun rimBorderColor(isLightSurface: Boolean): Color = if (isLightSurface) {
