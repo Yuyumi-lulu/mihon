@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,13 +14,20 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +50,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onSizeChanged
@@ -47,9 +62,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.lerp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -60,6 +82,8 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.ContinueReadingPill
 import eu.kanade.presentation.components.FloatingBottomNavBar
 import eu.kanade.presentation.components.FloatingNavTab
+import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -70,6 +94,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
@@ -95,7 +120,9 @@ import tachiyomi.presentation.core.components.material.isLiquidGlassBlurSupporte
 import tachiyomi.presentation.core.components.material.resolveBottomProgressiveBlurHeightDp
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.AliaGlassTokens
 import tachiyomi.presentation.core.util.collectAsState
+import kotlin.math.roundToInt
 
 @Serializable
 sealed interface TopLevelRoute : NavKey {
@@ -211,17 +238,43 @@ fun HomeScreen() {
         var bottomNavVisible by remember { mutableStateOf(true) }
         var dockHeightPx by remember { mutableIntStateOf(0) }
         var navBarHeightPx by remember { mutableIntStateOf(0) }
+        var rootSize by remember { mutableStateOf(IntSize.Zero) }
+        var expandingLaunch by remember { mutableStateOf<ExpandingPillLaunch?>(null) }
         var lastContinueReadingItem by remember { mutableStateOf(continueReading) }
         if (continueReading != null) {
             lastContinueReadingItem = continueReading
+        }
+
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            expandingLaunch = null
+        }
+
+        LaunchedEffect(expandingLaunch) {
+            if (expandingLaunch != null) {
+                delay(LAUNCH_OVERLAY_TIMEOUT_MS)
+                expandingLaunch = null
+            }
         }
 
         LaunchedEffect(homeViewModel) {
             homeViewModel.events.collectLatest { event ->
                 when (event) {
                     is HomeViewModel.Event.OpenReader -> {
+                        val activeLaunch = expandingLaunch
+                        if (activeLaunch != null && !reduceMotion) {
+                            val elapsed = SystemClock.uptimeMillis() - activeLaunch.startedAtMs
+                            val remaining = LAUNCH_MIN_RISE_MS - elapsed
+                            if (remaining > 0L) {
+                                delay(remaining)
+                            }
+                        }
                         context.startActivity(
-                            ReaderActivity.newIntent(context, event.mangaId, event.chapterId),
+                            ReaderActivity.newIntent(
+                                context = context,
+                                mangaId = event.mangaId,
+                                chapterId = event.chapterId,
+                                fromPill = activeLaunch != null || !reduceMotion,
+                            ),
                         )
                     }
                 }
@@ -264,7 +317,11 @@ fun HomeScreen() {
             )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { rootSize = it },
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -308,11 +365,27 @@ fun HomeScreen() {
                         if (displayItem != null) {
                             ContinueReadingPill(
                                 item = displayItem,
-                                onClick = { homeViewModel.openContinueReading(displayItem) },
+                                onOpen = { bounds ->
+                                    if (expandingLaunch != null) return@ContinueReadingPill
+                                    if (
+                                        !reduceMotion &&
+                                        !bounds.isEmpty &&
+                                        rootSize.width > 0 &&
+                                        rootSize.height > 0
+                                    ) {
+                                        expandingLaunch = ExpandingPillLaunch(
+                                            item = displayItem,
+                                            startBounds = bounds,
+                                            startedAtMs = SystemClock.uptimeMillis(),
+                                        )
+                                    }
+                                    homeViewModel.openContinueReading(displayItem)
+                                },
                                 onDismiss = { homeViewModel.dismissContinueReading(displayItem.key) },
                                 glassBlurEnabled = glassBlurEnabled,
                                 reduceMotion = reduceMotion,
                                 backdrop = activeBackdrop,
+                                hiddenForTransition = expandingLaunch != null,
                                 modifier = Modifier.padding(bottom = DOCK_PILL_GAP),
                             )
                         }
@@ -334,6 +407,15 @@ fun HomeScreen() {
                         modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
                     )
                 }
+            }
+
+            expandingLaunch?.let { activeLaunch ->
+                ContinueReadingLaunchOverlay(
+                    launch = activeLaunch,
+                    containerSize = rootSize,
+                    isLightSurface = isLightSurface,
+                    targetBackgroundColor = backgroundColor,
+                )
             }
         }
     }
@@ -510,6 +592,99 @@ private fun rememberTabBadgeInfo(tab: TopLevelRoute): TabBadgeInfo {
 
 private val DOCK_CONTENT_SPACING = 8.dp
 private val DOCK_PILL_GAP = 8.dp
+private const val LAUNCH_MIN_RISE_MS = 120L
+private const val LAUNCH_OVERLAY_TIMEOUT_MS = 900L
+
+private data class ExpandingPillLaunch(
+    val item: ContinueReadingItem,
+    val startBounds: Rect,
+    val startedAtMs: Long,
+)
+
+@Composable
+private fun ContinueReadingLaunchOverlay(
+    launch: ExpandingPillLaunch,
+    containerSize: IntSize,
+    isLightSurface: Boolean,
+    targetBackgroundColor: Color,
+) {
+    val density = LocalDensity.current
+    val progress = remember(launch) { Animatable(0f) }
+
+    LaunchedEffect(launch) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 1f, stiffness = 220f),
+        )
+    }
+
+    val fraction = progress.value
+    val leftPx = lerp(launch.startBounds.left, 0f, fraction)
+    val topPx = lerp(launch.startBounds.top, 0f, fraction)
+    val widthPx = lerp(launch.startBounds.width, containerSize.width.toFloat(), fraction)
+    val heightPx = lerp(launch.startBounds.height, containerSize.height.toFloat(), fraction)
+    val cornerRadius = lerp(28.dp, 0.dp, fraction)
+    val surfaceColor = lerp(AliaGlassTokens.fallbackSurfaceColor(isLightSurface), targetBackgroundColor, fraction)
+    val contentColor = if (isLightSurface) Color.Black else Color.White
+    val contentAlpha = (1f - fraction * 1.4f).coerceIn(0f, 1f)
+    val coverShape = remember { RoundedCornerShape(8.dp) }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+            .size(
+                width = with(density) { widthPx.toDp() },
+                height = with(density) { heightPx.toDp() },
+            )
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(surfaceColor),
+    ) {
+        if (contentAlpha > 0.01f) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 12.dp)
+                    .graphicsLayer {
+                        alpha = contentAlpha
+                        translationY = -with(density) { 12.dp.toPx() } * fraction
+                    },
+            ) {
+                MangaCover.Square(
+                    data = launch.item.coverData,
+                    shape = coverShape,
+                    modifier = Modifier.size(40.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = launch.item.title,
+                        color = contentColor,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = if (launch.item.chapterNumber > -1.0) {
+                        stringResource(
+                            MR.strings.continue_reading_chapter,
+                            formatChapterNumber(launch.item.chapterNumber),
+                        )
+                    } else {
+                        stringResource(MR.strings.continue_reading_label)
+                    }
+                    Text(
+                        text = subtitle,
+                        color = contentColor.copy(alpha = 0.66f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
 
 sealed interface TabEvent {
     data class Library(val mangaIdToOpen: Long? = null, val query: String? = null) : TabEvent

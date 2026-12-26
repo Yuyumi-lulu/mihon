@@ -148,14 +148,24 @@ class ReaderActivity : BaseActivity() {
     private val graph: AppGraph by lazy { metroGraph() }
 
     companion object {
-        fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
+        private const val EXTRA_LAUNCH_FROM_PILL = "launch_from_pill"
+
+        fun newIntent(
+            context: Context,
+            mangaId: Long?,
+            chapterId: Long?,
+            fromPill: Boolean = false,
+        ): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
                 putExtra("chapter", chapterId)
+                putExtra(EXTRA_LAUNCH_FROM_PILL, fromPill)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
     }
+
+    private val launchedFromPill by lazy { intent.getBooleanExtra(EXTRA_LAUNCH_FROM_PILL, false) }
 
     @Inject private lateinit var readerPreferences: ReaderPreferences
 
@@ -197,15 +207,17 @@ class ReaderActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         graph.inject(this)
         registerSecureActivity(this)
+        val enterAnim = if (launchedFromPill) R.anim.reader_pill_rise_enter else R.anim.shared_axis_x_push_enter
+        val exitAnim = if (launchedFromPill) R.anim.reader_pill_rise_exit else R.anim.shared_axis_x_push_exit
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
                 OVERRIDE_TRANSITION_OPEN,
-                R.anim.shared_axis_x_push_enter,
-                R.anim.shared_axis_x_push_exit,
+                enterAnim,
+                exitAnim,
             )
         } else {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.shared_axis_x_push_enter, R.anim.shared_axis_x_push_exit)
+            overridePendingTransition(enterAnim, exitAnim)
         }
 
         enableEdgeToEdge()
@@ -530,15 +542,17 @@ class ReaderActivity : BaseActivity() {
     override fun finish() {
         viewModel.onActivityFinish()
         super.finish()
+        val enterAnim = if (launchedFromPill) R.anim.reader_pill_drop_enter else R.anim.shared_axis_x_pop_enter
+        val exitAnim = if (launchedFromPill) R.anim.reader_pill_drop_exit else R.anim.shared_axis_x_pop_exit
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
                 OVERRIDE_TRANSITION_CLOSE,
-                R.anim.shared_axis_x_pop_enter,
-                R.anim.shared_axis_x_pop_exit,
+                enterAnim,
+                exitAnim,
             )
         } else {
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
+            overridePendingTransition(enterAnim, exitAnim)
         }
     }
 

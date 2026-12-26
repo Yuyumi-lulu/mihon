@@ -24,16 +24,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -50,19 +54,36 @@ import tachiyomi.presentation.core.components.material.aliaLiquidGlass
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.AliaGlassTokens
 
+enum class ContinueReadingDragAction {
+    NONE,
+    DISMISS,
+    OPEN_READER,
+}
+
+internal fun resolveContinueReadingDragAction(
+    dragOffsetPx: Float,
+    dismissThresholdPx: Float,
+    openThresholdPx: Float,
+): ContinueReadingDragAction = when {
+    dismissThresholdPx > 0f && dragOffsetPx >= dismissThresholdPx -> ContinueReadingDragAction.DISMISS
+    openThresholdPx > 0f && dragOffsetPx <= -openThresholdPx -> ContinueReadingDragAction.OPEN_READER
+    else -> ContinueReadingDragAction.NONE
+}
+
 /**
  * Slim capsule mini-pill stacked directly above [FloatingBottomNavBar] to jump back into the last-read manga.
- * Supports swipe-down and close-button dismissal until another chapter is read.
+ * Supports tap or swipe-up expansion into the Reader, plus swipe-down and close-button dismissal.
  */
 @Composable
 fun ContinueReadingPill(
     item: ContinueReadingItem,
-    onClick: () -> Unit,
+    onOpen: (Rect) -> Unit,
     onDismiss: () -> Unit,
     glassBlurEnabled: Boolean,
     reduceMotion: Boolean,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    hiddenForTransition: Boolean = false,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -73,22 +94,37 @@ fun ContinueReadingPill(
     val contentColor = if (isLightSurface) Color.Black else Color.White
     val secondaryColor = contentColor.copy(alpha = 0.66f)
     val dismissThresholdPx = with(density) { DISMISS_THRESHOLD.toPx() }
+    val openThresholdPx = with(density) { OPEN_THRESHOLD.toPx() }
+    val maxUpwardPullPx = with(density) { MAX_UPWARD_PULL.toPx() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnOpen by rememberUpdatedState(onOpen)
 
+    var pillBounds by remember { mutableStateOf(Rect.Zero) }
     var dragOffsetY by remember(item.key) { mutableFloatStateOf(0f) }
+    var openThresholdCrossed by remember(item.key) { mutableStateOf(false) }
+
     val animatedOffsetY by animateFloatAsState(
         targetValue = dragOffsetY,
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = 420f),
         label = "continueReadingDragOffset",
     )
-    val dragAlpha = if (dismissThresholdPx > 0f) {
-        (1f - (animatedOffsetY / (dismissThresholdPx * 2f))).coerceIn(0.45f, 1f)
-    } else {
-        1f
+    val dragAlpha = when {
+        hiddenForTransition -> 0f
+        animatedOffsetY > 0f && dismissThresholdPx > 0f -> {
+            (1f - (animatedOffsetY / (dismissThresholdPx * 2f))).coerceIn(0.45f, 1f)
+        }
+        else -> 1f
     }
+    val pullUpProgress = if (animatedOffsetY < 0f && openThresholdPx > 0f) {
+        (-animatedOffsetY / openThresholdPx).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val dragScale = if (reduceMotion) 1f else 1f + 0.04f * pullUpProgress
 
     LaunchedEffect(item.key) {
         dragOffsetY = 0f
+        openThresholdCrossed = false
     }
 
     Box(
@@ -103,8 +139,15 @@ fun ContinueReadingPill(
                 .widthIn(max = PILL_MAX_WIDTH)
                 .fillMaxWidth()
                 .height(PILL_HEIGHT)
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        pillBounds = coords.boundsInRoot()
+                    }
+                }
                 .graphicsLayer {
                     translationY = animatedOffsetY
+                    scaleX = dragScale
+                    scaleY = dragScale
                     alpha = dragAlpha
                 }
                 .aliaLiquidGlass(
@@ -116,25 +159,57 @@ fun ContinueReadingPill(
                 )
                 .pointerInput(item.key) {
                     detectVerticalDragGestures(
-                        onDragCancel = { dragOffsetY = 0f },
+                        onDragStart = { openThresholdCrossed = false },
+                        onDragCancel = {
+                            dragOffsetY = 0f
+                            openThresholdCrossed = false
+                        },
                         onDragEnd = {
-                            if (dragOffsetY >= dismissThresholdPx) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentOnDismiss()
-                            } else {
-                                dragOffsetY = 0f
+                            val currentOffset = dragOffsetY
+                            val action = resolveContinueReadingDragAction(
+                                dragOffsetPx = currentOffset,
+                                dismissThresholdPx = dismissThresholdPx,
+                                openThresholdPx = openThresholdPx,
+                            )
+                            openThresholdCrossed = false
+                            when (action) {
+                                ContinueReadingDragAction.DISMISS -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnDismiss()
+                                }
+                                ContinueReadingDragAction.OPEN_READER -> {
+                                    val launchBounds = if (pillBounds.isEmpty) {
+                                        Rect.Zero
+                                    } else {
+                                        pillBounds.translate(0f, currentOffset)
+                                    }
+                                    dragOffsetY = 0f
+                                    currentOnOpen(launchBounds)
+                                }
+                                ContinueReadingDragAction.NONE -> dragOffsetY = 0f
                             }
                         },
                         onVerticalDrag = { change, dragAmount ->
-                            val next = (dragOffsetY + dragAmount).coerceAtLeast(0f)
-                            if (next != dragOffsetY) {
-                                change.consume()
-                                dragOffsetY = next
+                            change.consume()
+                            val proposed = dragOffsetY + dragAmount
+                            val next = if (proposed < -maxUpwardPullPx) {
+                                val overflow = proposed + maxUpwardPullPx
+                                -maxUpwardPullPx + overflow * 0.25f
+                            } else {
+                                proposed
+                            }
+                            dragOffsetY = next
+                            val crossedUp = next <= -openThresholdPx
+                            if (crossedUp && !openThresholdCrossed) {
+                                openThresholdCrossed = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (!crossedUp && openThresholdCrossed) {
+                                openThresholdCrossed = false
                             }
                         },
                     )
                 }
-                .clickable(onClick = onClick)
+                .clickable { onOpen(pillBounds) }
                 .padding(start = 8.dp, end = 4.dp),
         ) {
             MangaCover.Square(
@@ -189,3 +264,5 @@ private val COVER_SIZE = 40.dp
 private val PILL_HORIZONTAL_MARGIN = 16.dp
 private val PILL_MAX_WIDTH = 520.dp
 private val DISMISS_THRESHOLD = 36.dp
+private val OPEN_THRESHOLD = 44.dp
+private val MAX_UPWARD_PULL = 96.dp

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import eu.kanade.presentation.components.ContinueReadingDragAction
+import eu.kanade.presentation.components.resolveContinueReadingDragAction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -84,5 +86,33 @@ class ContinueReadingStateTest {
             dismissedKey = "",
         )
         assertEquals(-1.0, item?.chapterNumber)
+    }
+
+    @Test
+    fun resolvesDragActionForSwipeDownSwipeUpAndNeutral() {
+        assertEquals(
+            ContinueReadingDragAction.DISMISS,
+            resolveContinueReadingDragAction(dragOffsetPx = 36f, dismissThresholdPx = 36f, openThresholdPx = 44f),
+        )
+        assertEquals(
+            ContinueReadingDragAction.OPEN_READER,
+            resolveContinueReadingDragAction(dragOffsetPx = -44f, dismissThresholdPx = 36f, openThresholdPx = 44f),
+        )
+        assertEquals(
+            ContinueReadingDragAction.OPEN_READER,
+            resolveContinueReadingDragAction(dragOffsetPx = -90f, dismissThresholdPx = 36f, openThresholdPx = 44f),
+        )
+        assertEquals(
+            ContinueReadingDragAction.NONE,
+            resolveContinueReadingDragAction(dragOffsetPx = -20f, dismissThresholdPx = 36f, openThresholdPx = 44f),
+        )
+        assertEquals(
+            ContinueReadingDragAction.NONE,
+            resolveContinueReadingDragAction(dragOffsetPx = 20f, dismissThresholdPx = 36f, openThresholdPx = 44f),
+        )
+        assertEquals(
+            ContinueReadingDragAction.NONE,
+            resolveContinueReadingDragAction(dragOffsetPx = 0f, dismissThresholdPx = 0f, openThresholdPx = 0f),
+        )
     }
 }
