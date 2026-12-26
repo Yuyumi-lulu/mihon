@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -62,7 +61,9 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.GlassBubbleIconButton
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.AliaGlassTokens
 import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
@@ -149,7 +150,10 @@ fun AppBar(
             expandedHeight = if (useProminentHeader) 72.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
             navigationIcon = {
                 if (isActionMode) {
-                    IconButton(onClick = onCancelActionMode) {
+                    GlassBubbleIconButton(
+                        onClick = onCancelActionMode,
+                        modifier = Modifier.padding(start = 4.dp),
+                    ) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Close,
                             contentDescription = stringResource(MR.strings.action_cancel),
@@ -157,7 +161,10 @@ fun AppBar(
                     }
                 } else {
                     navigateUp?.let {
-                        IconButton(onClick = it) {
+                        GlassBubbleIconButton(
+                            onClick = it,
+                            modifier = Modifier.padding(start = 4.dp),
+                        ) {
                             UpIcon(navigationIcon = navigationIcon)
                         }
                     }
@@ -246,9 +253,10 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
+            GlassBubbleIconButton(
                 onClick = it.onClick,
                 enabled = it.enabled,
+                modifier = Modifier.padding(horizontal = AliaGlassTokens.BubbleSpacing / 2),
             ) {
                 Icon(
                     imageVector = it.icon,
@@ -271,8 +279,9 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
+            GlassBubbleIconButton(
                 onClick = { showMenu = !showMenu },
+                modifier = Modifier.padding(horizontal = AliaGlassTokens.BubbleSpacing / 2),
             ) {
                 Icon(
                     MaterialSymbols.Rounded.MoreVert,
@@ -417,8 +426,9 @@ fun SearchToolbar(
                         state = rememberTooltipState(),
                         focusable = false,
                     ) {
-                        IconButton(
+                        GlassBubbleIconButton(
                             onClick = onClick,
+                            modifier = Modifier.padding(horizontal = AliaGlassTokens.BubbleSpacing / 2),
                         ) {
                             Icon(
                                 MaterialSymbols.Rounded.Search,
@@ -437,12 +447,13 @@ fun SearchToolbar(
                         state = rememberTooltipState(),
                         focusable = false,
                     ) {
-                        IconButton(
+                        GlassBubbleIconButton(
                             onClick = {
                                 searchFieldState.clearText()
                                 onClick()
                                 focusRequester.requestFocus()
                             },
+                            modifier = Modifier.padding(horizontal = AliaGlassTokens.BubbleSpacing / 2),
                         ) {
                             Icon(
                                 MaterialSymbols.Rounded.Close,

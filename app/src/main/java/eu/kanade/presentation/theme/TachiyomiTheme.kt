@@ -29,6 +29,7 @@ import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 import mihon.app.di.appGraph
 import tachiyomi.presentation.core.theme.LocalLiquidGlassEnabled
+import tachiyomi.presentation.core.theme.LocalReduceMotion
 import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
@@ -40,10 +41,12 @@ fun TachiyomiTheme(
     val context = LocalContext.current
     val uiPreferences = remember { context.appGraph.uiPreferences }
     val liquidGlassEnabled by uiPreferences.floatingNavGlassEffect.collectAsState()
+    val reduceMotion by uiPreferences.floatingNavReduceMotion.collectAsState()
     BaseTachiyomiTheme(
         appTheme = appTheme ?: uiPreferences.appTheme.get(),
         isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
         liquidGlassEnabled = liquidGlassEnabled,
+        reduceMotion = reduceMotion,
         content = content,
     )
 }
@@ -53,14 +56,16 @@ fun TachiyomiPreviewTheme(
     appTheme: AppTheme = AppTheme.ALIA,
     isAmoled: Boolean = true,
     liquidGlassEnabled: Boolean = true,
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
-) = BaseTachiyomiTheme(appTheme, isAmoled, liquidGlassEnabled, content)
+) = BaseTachiyomiTheme(appTheme, isAmoled, liquidGlassEnabled, reduceMotion, content)
 
 @Composable
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
     liquidGlassEnabled: Boolean,
+    reduceMotion: Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -76,7 +81,10 @@ private fun BaseTachiyomiTheme(
         },
         typography = AliaTypography,
     ) {
-        CompositionLocalProvider(LocalLiquidGlassEnabled provides liquidGlassEnabled) {
+        CompositionLocalProvider(
+            LocalLiquidGlassEnabled provides liquidGlassEnabled,
+            LocalReduceMotion provides reduceMotion,
+        ) {
             content()
         }
     }
